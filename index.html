@@ -2505,6 +2505,7 @@ window.abrirEditarReservaModal = function(id){
           <div class="toggle-opt ${r.status==='pendente'?'selected':''}" id="em-s-pendente" onclick="selEmStatus('pendente')">⏳ Pendente</div>
         </div>
       </div>`:''}
+      <div class="form-group"><label class="form-label">Observação</label><input class="form-input" id="em-obs" value="${escHtml(r.obs||'')}"></div>
       <button class="submit-btn" onclick="salvarEdicaoReserva('${id}',this.closest('.modal-overlay'))">💾 Salvar</button>
     </div>`;
   document.body.appendChild(overlay);
@@ -2536,6 +2537,7 @@ window.salvarEdicaoReserva = async function(id, overlay){
   const mesa=document.getElementById('em-mesa')?.value.trim(); if(mesa!==undefined) u.mesa=mesa;
   const total=parseFloat(document.getElementById('em-total')?.value); if(!isNaN(total)) u.valorTotal=total;
   const pago=parseFloat(document.getElementById('em-pago')?.value); if(!isNaN(pago)) u.valorPago=pago;
+  const obs=document.getElementById('em-obs')?.value.trim(); if(obs!==undefined) u.obs=obs;
   u.status=editStatusVal;
   delete u.id;
   await reservasCol.doc(id).update(u);
@@ -2660,6 +2662,7 @@ function renderNovaForm(){
     if(c.valorPago.visivel) html+=`<div class="form-group"><label class="form-label">Valor pago (R$)</label><input class="form-input" id="f-valor" type="number" placeholder="0" oninput="calcValorHelper()"><div class="valor-helper" id="valor-helper" style="display:none"><span class="vh-label">Saldo:</span><span class="vh-val" id="vh-saldo">—</span></div></div>`;
     if(c.status.visivel) html+=`<div class="form-group"><label class="form-label">Status</label><div class="toggle-group"><div class="toggle-opt selected" id="tog-pago" onclick="togglePago('pago')">✅ Pago</div><div class="toggle-opt" id="tog-parcial" onclick="togglePago('parcial')">💳 Parcial</div><div class="toggle-opt" id="tog-pendente" onclick="togglePago('pendente')">⏳ Pendente</div></div></div>`;
   }
+  html+=`<div class="form-group"><label class="form-label">Observação</label><input class="form-input" id="f-obs" placeholder="Ex: aniversário, cadeirinha, pagar no dia..."></div>`;
   html+=`<button class="submit-btn" onclick="addReservation()">Confirmar →</button>`;
   container.innerHTML=html;
 }
@@ -2697,11 +2700,12 @@ window.addReservation = async function(){
     tel,pax,hora,mesa,
     valorPago:pago,valorTotal:total,
     status:sp?newStatus:'pago',
+    obs:document.getElementById('f-obs')?.value.trim()||'',
     finalizado:false
   };
   await reservasCol.add(nova);
   showToast(`🎉 ${nova.nome.split(' ')[0]} adicionado!`);
-  ['f-nome','f-tel','f-pax','f-hora','f-mesa','f-valor'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['f-nome','f-tel','f-pax','f-hora','f-mesa','f-valor','f-obs'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   const ft=document.getElementById('f-total'); if(ft) ft.value=(configData.valorPadrao||0);
   if(sp) togglePago('pago');
   setTimeout(()=>handleFlipBtn('reservas',document.getElementById('fbw-reservas')),700);
