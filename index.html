@@ -2904,7 +2904,8 @@ async function separarMesa(num){
   // Recriar as outras mesas com delay entre cada uma
   for(const n of outrosNums){
     await new Promise(r=>setTimeout(r,300));
-    await mesasCol.add({
+    if(mesas.some(x=>x.numero===n)) continue;
+    await salvarMesa({
       numero:n,
       capacidade:capIndiv,
       formato:m.formato||'quad',
@@ -3124,6 +3125,12 @@ window.liberarMesa=async function(num){
   },'Liberar');
 };
 
+// Trava anti-duplicação: o código do registro é o próprio número da mesa.
+// Criar a mesma mesa duas vezes sobrescreve o mesmo registro, nunca duplica.
+function salvarMesa(dados){
+  return mesasCol.doc(String(dados.numero).trim().replace(/\//g,'-')).set(dados);
+}
+
 // ══ SETUP / SEQUÊNCIA DE MESAS ══
 function modalMesas(html){
   let ov=document.getElementById('mesas-modal');
@@ -3173,7 +3180,7 @@ async function criarMesasSequencia(ini,fim,cap){
   const novas=[];
   for(let i=ini;i<=fim;i++){ if(!existentes.has(i.toString())) novas.push(i); }
   showToast('🪑 Criando mesas...');
-  await Promise.all(novas.map(n=>mesasCol.add({numero:n.toString(),capacidade:cap,formato:'quad',ordem:n})));
+  await Promise.all(novas.map(n=>salvarMesa({numero:n.toString(),capacidade:cap,formato:'quad',ordem:n})));
   configData.mesasConfiguradas=true;
   await saveConfig();
   showToast(novas.length?('✅ '+novas.length+' mesa(s) criada(s)!'):'Essas mesas já existiam.');
@@ -3191,7 +3198,7 @@ window.restaurarMesasPadrao=function(){
     for(let i=100;i<=105;i++) padrao.push(i);
     const existentes=new Set(mesas.map(m=>m.numero));
     const faltando=padrao.filter(n=>!existentes.has(n.toString()));
-    await Promise.all(faltando.map(n=>mesasCol.add({numero:n.toString(),capacidade:4,formato:'quad',ordem:n})));
+    await Promise.all(faltando.map(n=>salvarMesa({numero:n.toString(),capacidade:4,formato:'quad',ordem:n})));
     configData.mesasConfiguradas=true;
     await saveConfig();
     showToast(faltando.length?('✅ '+faltando.length+' mesa(s) restaurada(s): '+faltando.join(', ')):'Nenhuma mesa padrão faltando.');
@@ -3227,7 +3234,7 @@ window.criarMesa=function(){
     if(mesas.find(m=>m.numero===numero.trim())){ showToast('Mesa já existe.'); return; }
     pedirTexto('Capacidade (cadeiras):','4',capTxt=>{
       const cap=parseInt(capTxt)||4;
-      mesasCol.add({numero:numero.trim(),capacidade:cap,formato:'quad',ordem:parseInt(numero)||999});
+      salvarMesa({numero:numero.trim(),capacidade:cap,formato:'quad',ordem:parseInt(numero)||999});
       configData.mesasConfiguradas=true; saveConfig();
       showToast(`Mesa ${numero} criada!`);
     });
