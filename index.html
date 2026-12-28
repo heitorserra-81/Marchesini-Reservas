@@ -1330,6 +1330,8 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
     <div class="pill" onclick="setFilter('partial',this)">💳 Parcial</div>
     <div class="pill" onclick="setFilter('19h',this)">19h</div>
     <div class="pill" onclick="setFilter('20h',this)">20h</div>
+    <div class="pill" onclick="setFilter('chegaram',this)">🟢 Chegaram</div>
+    <div class="pill" onclick="setFilter('faltam',this)">⚪ Faltam</div>
     <div class="pill" onclick="setFilter('semMesa',this)">📍 Sem mesa</div>
     <div class="pill" onclick="setFilter('fila',this)">🕐 Na fila</div>
   </div>
@@ -2230,6 +2232,7 @@ function renderStats(){
   const pend   = ativos.filter(r=>r.status==='pendente'||r.status==='parcial').length;
   const pax    = ativos.reduce((s,r)=>s+r.pax,0);
   const falta  = ativos.reduce((s,r)=>s+saldo(r),0);
+  const chegaram = ativos.filter(r=>r.chegou).length;
   const sc     = configData.showCards;
   const sp     = configData.sistemaPagamento;
   const cards  = [];
@@ -2239,6 +2242,7 @@ function renderStats(){
   if(sc.pendente&&sp) cards.push(`<div class="stat-card pending"><div class="stat-num">${pend}</div><div class="stat-label">Pendentes</div></div>`);
   if(sc.pessoas)  cards.push(`<div class="stat-card people"><div class="stat-num">${pax}</div><div class="stat-label">Pessoas</div></div>`);
   if(sc.falta&&sp) cards.push(`<div class="stat-card debt"><div class="stat-num" style="font-size:.85rem">${fmt(falta)}</div><div class="stat-label">Falta</div></div>`);
+  cards.push(`<div class="stat-card"><div class="stat-num">${chegaram}/${ativos.length}</div><div class="stat-label">Chegaram</div></div>`);
   document.getElementById('stats-bar').innerHTML = cards.join('');
 }
 
@@ -2253,6 +2257,8 @@ function renderReservations(){
     if(currentFilter==='partial' && r.status!=='parcial')  return false;
     if(currentFilter==='19h'     && !r.hora?.startsWith('19')) return false;
     if(currentFilter==='20h'     && !r.hora?.startsWith('20')) return false;
+    if(currentFilter==='chegaram' && !r.chegou)            return false;
+    if(currentFilter==='faltam'   && r.chegou)             return false;
     if(currentFilter==='semMesa' && r.mesa)                return false;
     if(currentFilter==='fila'    && r.mesa)                return false;
     return true;
@@ -2285,6 +2291,7 @@ function renderReservations(){
             ${r.hora?`<span class="sep">·</span><span>🕐 ${r.hora}</span>`:''}
             ${configData.sistemaPagamento&&dev>0?`<span class="sep">·</span><span style="color:#e85c4c">falta ${fmt(dev)}</span>`:''}
             ${r.obs?`<span class="sep">·</span><span style="color:rgba(201,168,76,.7)">📝 ${escHtml(r.obs)}</span>`:''}
+            ${r.chegou?`<span class="sep">·</span><span style="color:#4caf7d;font-weight:700">🟢 chegou${r.horaChegada?' '+r.horaChegada:''}</span>`:`<span class="sep">·</span><span style="opacity:.55">⚪ não chegou</span>`}
           </div>
         </div>
         <div class="res-right">
@@ -2346,6 +2353,7 @@ window.abrirReservaFullscreen = function(id){
     ${debtHtml}
     ${formFields}
     <div class="quick-actions" style="margin-bottom:10px;">
+      <button class="qa-btn ${r.chegou?'':'success'}" onclick="alternarChegou('${id}')">${r.chegou?'↩️ Não chegou':'🟢 Chegou'}</button>
       <button class="qa-btn" onclick="abrirEditarReservaModal('${id}')">✏️ Editar</button>
       ${sp?`<button class="qa-btn gold" onclick="cycleStatus('${id}',null)">${r.status==='pago'?'↩️ Pendente':r.status==='parcial'?'✅ Pago':'💳 Parcial'}</button>`:''}
       ${r.tel?`<button class="qa-btn green" onclick="window.open('tel:${r.tel.replace(/\D/g,'')}')">📞 Ligar</button>`:''}
@@ -2359,6 +2367,16 @@ window.abrirReservaFullscreen = function(id){
   `;
 
   document.getElementById('reserva-fullscreen').classList.add('open');
+};
+
+window.alternarChegou = async function(id){
+  const r = reservations.find(x=>x.id===id);
+  if(!r) return;
+  const agora = new Date();
+  const hhmm = String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
+  await reservasCol.doc(id).update(r.chegou ? {chegou:false,horaChegada:''} : {chegou:true,horaChegada:hhmm});
+  showToast(r.chegou ? '⚪ Marcado como não chegou' : '🟢 Chegou às '+hhmm+'!');
+  setTimeout(()=>abrirReservaFullscreen(id),350);
 };
 
 window.fecharReservaFullscreen = function(){
