@@ -2980,6 +2980,7 @@ window.abrirMesaFullscreen = function(num){
         return `<div class="cliente-item" onclick="abrirClienteDaMesa('${r.id}')">
           <div class="cliente-nome">${escHtml(r.nome)}</div>
           <div style="font-size:.8rem;color:rgba(247,241,232,.5);margin-top:4px;">👥 ${r.pax} pessoas ${r.hora?`· 🕐 ${r.hora}`:''}</div>
+          <div style="margin-top:8px;"><button class="qa-btn ${r.chegou?'':'success'}" onclick="event.stopPropagation();alternarChegouMesa('${r.id}','${num}')">${r.chegou?'🔵 Chegou '+(r.horaChegada||'')+' — desfazer':'🔵 Marcar que chegou'}</button></div>
           ${configData.sistemaPagamento?`<div style="margin-top:6px;">
             <span style="font-size:.7rem;padding:3px 8px;border-radius:20px;background:${r.status==='pago'?'rgba(76,175,125,.2)':'rgba(232,168,76,.2)'};color:${r.status==='pago'?'#4caf7d':'#e8a84c'}">
               ${r.status==='pago'?'✅ Pago':'⏳ '+fmt(dev)+' pendente'}
@@ -3002,6 +3003,16 @@ window.abrirMesaFullscreen = function(num){
   `;
 
   document.getElementById('mesa-fullscreen').classList.add('open');
+};
+
+window.alternarChegouMesa = async function(id,num){
+  const r=reservations.find(x=>x.id===id);
+  if(!r) return;
+  const agora=new Date();
+  const hhmm=String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
+  await reservasCol.doc(id).update(r.chegou?{chegou:false,horaChegada:''}:{chegou:true,horaChegada:hhmm});
+  showToast(r.chegou?'⚪ Marcado como não chegou':'🔵 Chegou às '+hhmm+'!');
+  setTimeout(()=>abrirMesaFullscreen(num),350);
 };
 
 window.abrirClienteDaMesa = function(id){
