@@ -1682,6 +1682,7 @@ let configData = {
   somenteAlmoco: false,
   alertaMesa: true,
   alertaMesaMinutos: 60,
+  mesasConfiguradas: false,
   campos: {
     nome:      { visivel:true,  obrigatorio:true  },
     telefone:  { visivel:true,  obrigatorio:false },
@@ -1784,30 +1785,13 @@ async function inicializar(){
 
   try{
     const snapM = await mesasCol.get();
-    const mesasExistentes = new Set(snapM.docs.map(d=>d.data().numero));
-    const todasNums = [];
-    for(let i=1;i<=28;i++) todasNums.push(i.toString());
-    [31,32,33,34,100,101,102,103,104,105].forEach(i=>todasNums.push(i.toString()));
-
-    if(snapM.empty){
-      // Criar todas as mesas
-      showToast('🪑 Configurando mesas...');
-      await Promise.all(todasNums.map(n=>mesasCol.add({numero:n,capacidade:4,formato:'quad',ordem:parseInt(n)||999})));
-      showToast('✅ Mesas prontas!');
-    } else {
-      // Recriar apenas as que sumiram (exceto juntadas)
-      const faltando = todasNums.filter(n=>{
-        // Verificar se este número existe diretamente ou como parte de uma junção
-        if(mesasExistentes.has(n)) return false;
-        // Verificar se está juntada em alguma mesa existente
-        const estaJuntada = [...mesasExistentes].some(m=>m.includes('+')&&m.split('+').includes(n));
-        return !estaJuntada;
-      });
-      if(faltando.length>0){
-        console.log('Recriando mesas faltando:', faltando);
-        await Promise.all(faltando.map(n=>mesasCol.add({numero:n,capacidade:4,formato:'quad',ordem:parseInt(n)||999})));
-        if(faltando.length<=3) showToast(`✅ Mesa${faltando.length>1?'s':''} ${faltando.join(', ')} restaurada${faltando.length>1?'s':''}!`);
-      }
+    if(snapM.empty && !configData.mesasConfiguradas){
+      // Primeira vez: quem usa monta o mapa do seu restaurante.
+      // Depois disso o app nunca recria mesa excluída sozinho.
+      mostrarSetupMesas();
+    } else if(!snapM.empty && !configData.mesasConfiguradas){
+      configData.mesasConfiguradas=true;
+      saveConfig();
     }
   }catch(e){
     console.warn('Erro mesas:',e);
@@ -1891,6 +1875,7 @@ async function loadConfig(){
       if(d.somenteAlmoco!==undefined)        configData.somenteAlmoco=d.somenteAlmoco;
       if(d.alertaMesa!==undefined)           configData.alertaMesa=d.alertaMesa;
       if(d.alertaMesaMinutos!==undefined)    configData.alertaMesaMinutos=d.alertaMesaMinutos;
+      if(d.mesasConfiguradas!==undefined)    configData.mesasConfiguradas=d.mesasConfiguradas;
       if(d.campos)                           configData.campos={...configData.campos,...d.campos};
       turnoAtual = d.turnoAtual||null;
     }
@@ -1912,6 +1897,7 @@ async function saveConfig(){
       somenteAlmoco:configData.somenteAlmoco,
       alertaMesa:configData.alertaMesa,
       alertaMesaMinutos:configData.alertaMesaMinutos,
+      mesasConfiguradas:configData.mesasConfiguradas,
       campos:configData.campos,
       turnoAtual,
     });
@@ -3138,6 +3124,94 @@ window.liberarMesa=async function(num){
   },'Liberar');
 };
 
+// ══ SETUP / SEQUÊNCIA DE MESAS ══
+function modalMesas(html){
+  let ov=document.getElementById('mesas-modal');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='mesas-modal';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML='<div style="background:#1c1712;border:1px solid rgba(201,168,76,.45);border-radius:18px;padding:22px;max-width:380px;width:100%;color:#f7f1e8;font-family:inherit;">'+html+'</div>';
+  ov.style.display='flex';
+  return ov;
+}
+function fecharModalMesas(){ const ov=document.getElementById('mesas-modal'); if(ov) ov.style.display='none'; }
+window.fecharModalMesas=fecharModalMesas;
+const inpMesas='width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid rgba(201,168,76,.4);background:rgba(255,255,255,.06);color:#f7f1e8;font-size:1rem;margin:6px 0 14px;';
+const btnMesas='width:100%;padding:13px;border-radius:12px;border:none;background:#c9a84c;color:#1c1712;font-weight:700;font-size:1rem;cursor:pointer;';
+const btnMesas2='width:100%;padding:12px;border-radius:12px;border:1px solid rgba(247,241,232,.3);background:transparent;color:#f7f1e8;font-size:.95rem;cursor:pointer;margin-top:10px;';
+
+window.mostrarSetupMesas=function(){
+  modalMesas(
+    '<div style="font-size:1.25rem;font-weight:700;margin-bottom:6px;">🪑 Monte suas mesas</div>'+
+    '<div style="opacity:.8;line-height:1.5;margin-bottom:16px;">De que número a que número vão as mesas do seu restaurante? Ex.: começar na 20 e ir até a 60. Depois você pode criar e excluir mesas uma a uma, e o app não recria nada sozinho.</div>'+
+    '<label>Primeira mesa</label><input id="setup-inicio" type="number" value="1" style="'+inpMesas+'">'+
+    '<label>Última mesa</label><input id="setup-fim" type="number" value="20" style="'+inpMesas+'">'+
+    '<label>Cadeiras por mesa</label><input id="setup-cap" type="number" value="4" style="'+inpMesas+'">'+
+    '<button style="'+btnMesas+'" onclick="confirmarSetupMesas()">Criar mesas</button>'+
+    '<button style="'+btnMesas2+'" onclick="comecarSemMesas()">Começar sem mesas</button>'
+  );
+};
+window.comecarSemMesas=async function(){
+  configData.mesasConfiguradas=true;
+  await saveConfig();
+  fecharModalMesas();
+  showToast('Sem mesas por enquanto. Crie em Configurações › Gerenciar Mesas.');
+};
+window.confirmarSetupMesas=async function(){
+  const ini=parseInt(document.getElementById('setup-inicio').value);
+  const fim=parseInt(document.getElementById('setup-fim').value);
+  const cap=parseInt(document.getElementById('setup-cap').value)||4;
+  if(isNaN(ini)||isNaN(fim)||fim<ini||fim-ini>300){ showToast('Confira os números das mesas.'); return; }
+  fecharModalMesas();
+  await criarMesasSequencia(ini,fim,cap);
+};
+async function criarMesasSequencia(ini,fim,cap){
+  const existentes=new Set(mesas.map(m=>m.numero));
+  const novas=[];
+  for(let i=ini;i<=fim;i++){ if(!existentes.has(i.toString())) novas.push(i); }
+  showToast('🪑 Criando mesas...');
+  await Promise.all(novas.map(n=>mesasCol.add({numero:n.toString(),capacidade:cap,formato:'quad',ordem:n})));
+  configData.mesasConfiguradas=true;
+  await saveConfig();
+  showToast(novas.length?('✅ '+novas.length+' mesa(s) criada(s)!'):'Essas mesas já existiam.');
+}
+window.criarMesasEmSequencia=function(){
+  if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
+  mostrarSetupMesas();
+};
+window.restaurarMesasPadrao=function(){
+  if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
+  openConfirm('Restaurar mesas padrão?','Recria as mesas que faltam do padrão deste restaurante (1 a 30, 40 a 46 e 100 a 105), sem apagar nenhuma existente.','🪑',async()=>{
+    const padrao=[];
+    for(let i=1;i<=30;i++) padrao.push(i);
+    for(let i=40;i<=46;i++) padrao.push(i);
+    for(let i=100;i<=105;i++) padrao.push(i);
+    const existentes=new Set(mesas.map(m=>m.numero));
+    const faltando=padrao.filter(n=>!existentes.has(n.toString()));
+    await Promise.all(faltando.map(n=>mesasCol.add({numero:n.toString(),capacidade:4,formato:'quad',ordem:n})));
+    configData.mesasConfiguradas=true;
+    await saveConfig();
+    showToast(faltando.length?('✅ '+faltando.length+' mesa(s) restaurada(s): '+faltando.join(', ')):'Nenhuma mesa padrão faltando.');
+  },'Restaurar');
+};
+// Caixa de texto dentro da página (substitui o prompt do navegador)
+function pedirTexto(titulo,valorInicial,cb){
+  modalMesas(
+    '<div style="font-size:1.1rem;font-weight:700;margin-bottom:14px;">'+titulo+'</div>'+
+    '<input id="pedir-texto-input" value="'+(valorInicial||'')+'" style="'+inpMesas+'">'+
+    '<button id="pedir-texto-ok" style="'+btnMesas+'">OK</button>'+
+    '<button style="'+btnMesas2+'" onclick="fecharModalMesas()">Cancelar</button>'
+  );
+  const input=document.getElementById('pedir-texto-input');
+  input.focus(); input.select();
+  const confirmar=()=>{ const v=input.value; fecharModalMesas(); cb(v); };
+  document.getElementById('pedir-texto-ok').onclick=confirmar;
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter') confirmar(); });
+}
+
 // ══ GESTÃO MESAS ══
 window.setMesaFilter=function(f,el){
   currentMesaFilter=f;
@@ -3148,22 +3222,27 @@ window.setMesaFilter=function(f,el){
 
 window.criarMesa=function(){
   if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
-  const numero=prompt('Número da nova mesa:');
-  if(!numero?.trim()) return;
-  if(mesas.find(m=>m.numero===numero.trim())){ showToast('Mesa já existe.'); return; }
-  const cap=parseInt(prompt('Capacidade (cadeiras):','4'))||4;
-  mesasCol.add({numero:numero.trim(),capacidade:cap,formato:'quad',ordem:parseInt(numero)||999});
-  showToast(`Mesa ${numero} criada!`);
+  pedirTexto('Número da nova mesa:','',numero=>{
+    if(!numero?.trim()) return;
+    if(mesas.find(m=>m.numero===numero.trim())){ showToast('Mesa já existe.'); return; }
+    pedirTexto('Capacidade (cadeiras):','4',capTxt=>{
+      const cap=parseInt(capTxt)||4;
+      mesasCol.add({numero:numero.trim(),capacidade:cap,formato:'quad',ordem:parseInt(numero)||999});
+      configData.mesasConfiguradas=true; saveConfig();
+      showToast(`Mesa ${numero} criada!`);
+    });
+  });
 };
 
 window.excluirMesa=function(){
   if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
-  const numero=prompt('Número da mesa a excluir:');
-  if(!numero) return;
-  const m=mesas.find(x=>x.numero===numero.trim());
-  if(!m){ showToast('Mesa não encontrada.'); return; }
-  if(reservations.some(r=>r.mesa===numero.trim()&&!r.finalizado)){ showToast('⚠️ Mesa com clientes. Finalize primeiro.'); return; }
-  openConfirm('Excluir mesa?',`Excluir a mesa ${numero}?`,'🗑️',()=>mesasCol.doc(m.id).delete(),'Excluir');
+  pedirTexto('Número da mesa a excluir:','',numero=>{
+    if(!numero) return;
+    const m=mesas.find(x=>x.numero===numero.trim());
+    if(!m){ showToast('Mesa não encontrada.'); return; }
+    if(reservations.some(r=>r.mesa===numero.trim()&&!r.finalizado)){ showToast('⚠️ Mesa com clientes. Finalize primeiro.'); return; }
+    openConfirm('Excluir mesa?',`Excluir a mesa ${numero}? Ela não volta sozinha.`,'🗑️',()=>mesasCol.doc(m.id).delete(),'Excluir');
+  });
 };
 
 // ══ CARDÁPIO ══
@@ -3551,6 +3630,20 @@ function renderConfig(){
         </div>
         <span style="color:var(--gold2);">›</span>
       </div>
+      <div class="config-item" onclick="criarMesasEmSequencia()" style="cursor:pointer;">
+        <div class="config-item-info">
+          <div class="config-item-label">🔢 Criar mesas em sequência</div>
+          <div class="config-item-desc">Ex.: da mesa 20 até a 60, de uma vez</div>
+        </div>
+        <span style="color:var(--gold2);">›</span>
+      </div>
+      <div class="config-item" onclick="restaurarMesasPadrao()" style="cursor:pointer;">
+        <div class="config-item-info">
+          <div class="config-item-label">↩️ Restaurar mesas padrão</div>
+          <div class="config-item-desc">Recria as que faltam (1 a 30, 40 a 46, 100 a 105)</div>
+        </div>
+        <span style="color:var(--gold2);">›</span>
+      </div>
     </div>
 
     <!-- TURNO -->
@@ -3623,14 +3716,17 @@ window.selecionarTemaBanner=async function(tema){
 
 window.editarCapacidadeMesa=function(){
   if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
-  const numero=prompt('Número da mesa para editar:');
-  if(!numero) return;
-  const m=mesas.find(x=>x.numero===numero.trim());
-  if(!m){ showToast('Mesa não encontrada.'); return; }
-  const novaCap=parseInt(prompt(`Mesa ${numero} — Capacidade atual: ${m.capacidade||4}\nNova capacidade:`));
-  if(!novaCap||novaCap<1){ showToast('Capacidade inválida.'); return; }
-  mesasCol.doc(m.id).update({capacidade:novaCap});
-  showToast(`Mesa ${numero}: ${novaCap} cadeiras ✅`);
+  pedirTexto('Número da mesa para editar:','',numero=>{
+    if(!numero) return;
+    const m=mesas.find(x=>x.numero===numero.trim());
+    if(!m){ showToast('Mesa não encontrada.'); return; }
+    pedirTexto(`Mesa ${numero} — Capacidade atual: ${m.capacidade||4}. Nova capacidade:`,'',capTxt=>{
+      const novaCap=parseInt(capTxt);
+      if(!novaCap||novaCap<1){ showToast('Capacidade inválida.'); return; }
+      mesasCol.doc(m.id).update({capacidade:novaCap});
+      showToast(`Mesa ${numero}: ${novaCap} cadeiras ✅`);
+    });
+  });
 };
 
 // ══ CONFIRM ══
