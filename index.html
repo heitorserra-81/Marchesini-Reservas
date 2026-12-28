@@ -3551,6 +3551,27 @@ function renderConfig(){
   ];
 
   document.getElementById('config-content').innerHTML=`
+    <!-- PRECIFICAÇÃO -->
+    <div class="config-section">
+      <div class="config-section-title">💵 Precificação</div>
+      <div class="config-item">
+        <div class="config-item-info">
+          <div class="config-item-label">🧮 Preço automático por pessoa</div>
+          <div class="config-item-desc">Calcula o total da reserva pelos valores abaixo</div>
+        </div>
+        <div class="toggle-switch ${c.precos?.auto?'on':''}" onclick="togglePrecosAuto()"></div>
+      </div>
+      ${[['casal','💑 Valor do casal'],['individual','🧍 Valor individual'],['crianca','🧒 Criança (3 a 10 anos)']].map(([k,label])=>`
+      <div class="config-item">
+        <div class="config-item-info"><div class="config-item-label">${label}</div></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:.8rem;color:rgba(247,241,232,.5);">R$</span>
+          <input class="form-input" type="number" style="width:90px;padding:6px 10px;font-size:.85rem;text-align:right;"
+            value="${c.precos?.[k]??0}" onchange="salvarPreco('${k}',this.value)">
+        </div>
+      </div>`).join('')}
+    </div>
+
     <!-- OPERACIONAL -->
     <div class="config-section">
       <div class="config-section-title">🔧 Operacional</div>
@@ -3594,22 +3615,6 @@ function renderConfig(){
             onchange="salvarValorPadrao(this.value)">
         </div>
       </div>
-      <div class="config-item">
-        <div class="config-item-info">
-          <div class="config-item-label">🧮 Preço automático por pessoa</div>
-          <div class="config-item-desc">Calcula o total da reserva pelos valores abaixo</div>
-        </div>
-        <div class="toggle-switch ${c.precos?.auto?'on':''}" onclick="togglePrecosAuto()"></div>
-      </div>
-      ${[['casal','💑 Valor do casal'],['individual','🧍 Valor individual'],['crianca','🧒 Criança (3 a 10 anos)']].map(([k,label])=>`
-      <div class="config-item">
-        <div class="config-item-info"><div class="config-item-label">${label}</div></div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span style="font-size:.8rem;color:rgba(247,241,232,.5);">R$</span>
-          <input class="form-input" type="number" style="width:90px;padding:6px 10px;font-size:.85rem;text-align:right;"
-            value="${c.precos?.[k]??0}" onchange="salvarPreco('${k}',this.value)">
-        </div>
-      </div>`).join('')}
       <div class="config-item">
         <div class="config-item-info">
           <div class="config-item-label">🌤️ Restaurante só abre para Almoço</div>
