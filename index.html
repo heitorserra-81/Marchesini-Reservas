@@ -345,6 +345,7 @@ body.has-bottom-nav .page{padding-bottom:120px;}
 
 /* ══ ALERTA MESA DEMORADA ══ */
 @keyframes pulse-orange{0%,100%{box-shadow:0 0 10px rgba(232,144,76,.3);}50%{box-shadow:0 0 25px rgba(232,144,76,.7),0 0 0 2px rgba(232,144,76,.4);}}
+.mesa-card-visual.chegou{border-color:#4c8dff!important;box-shadow:0 0 0 2px rgba(76,141,255,.6),0 0 18px rgba(76,141,255,.4);}
 .mesa-card-visual.alerta-tempo{border-color:#e8904c!important;animation:pulse-orange 1.5s ease infinite;}
 .mesa-alerta-badge{position:absolute;top:4px;left:4px;background:rgba(232,144,76,.9);color:#1a0a0a;font-size:.5rem;font-weight:700;padding:2px 5px;border-radius:6px;z-index:4;letter-spacing:.05em;}
 
@@ -1330,7 +1331,7 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
     <div class="pill" onclick="setFilter('partial',this)">💳 Parcial</div>
     <div class="pill" onclick="setFilter('19h',this)">19h</div>
     <div class="pill" onclick="setFilter('20h',this)">20h</div>
-    <div class="pill" onclick="setFilter('chegaram',this)">🟢 Chegaram</div>
+    <div class="pill" onclick="setFilter('chegaram',this)">🔵 Chegaram</div>
     <div class="pill" onclick="setFilter('faltam',this)">⚪ Faltam</div>
     <div class="pill" onclick="setFilter('semMesa',this)">📍 Sem mesa</div>
     <div class="pill" onclick="setFilter('fila',this)">🕐 Na fila</div>
@@ -2291,7 +2292,7 @@ function renderReservations(){
             ${r.hora?`<span class="sep">·</span><span>🕐 ${r.hora}</span>`:''}
             ${configData.sistemaPagamento&&dev>0?`<span class="sep">·</span><span style="color:#e85c4c">falta ${fmt(dev)}</span>`:''}
             ${r.obs?`<span class="sep">·</span><span style="color:rgba(201,168,76,.7)">📝 ${escHtml(r.obs)}</span>`:''}
-            ${r.chegou?`<span class="sep">·</span><span style="color:#4caf7d;font-weight:700">🟢 chegou${r.horaChegada?' '+r.horaChegada:''}</span>`:`<span class="sep">·</span><span style="opacity:.55">⚪ não chegou</span>`}
+            ${r.chegou?`<span class="sep">·</span><span style="color:#4c8dff;font-weight:700">🔵 chegou${r.horaChegada?' '+r.horaChegada:''}</span>`:`<span class="sep">·</span><span style="opacity:.55">⚪ não chegou</span>`}
           </div>
         </div>
         <div class="res-right">
@@ -2353,7 +2354,7 @@ window.abrirReservaFullscreen = function(id){
     ${debtHtml}
     ${formFields}
     <div class="quick-actions" style="margin-bottom:10px;">
-      <button class="qa-btn ${r.chegou?'':'success'}" onclick="alternarChegou('${id}')">${r.chegou?'↩️ Não chegou':'🟢 Chegou'}</button>
+      <button class="qa-btn ${r.chegou?'':'success'}" onclick="alternarChegou('${id}')">${r.chegou?'↩️ Não chegou':'🔵 Chegou'}</button>
       <button class="qa-btn" onclick="abrirEditarReservaModal('${id}')">✏️ Editar</button>
       ${sp?`<button class="qa-btn gold" onclick="cycleStatus('${id}',null)">${r.status==='pago'?'↩️ Pendente':r.status==='parcial'?'✅ Pago':'💳 Parcial'}</button>`:''}
       ${r.tel?`<button class="qa-btn green" onclick="window.open('tel:${r.tel.replace(/\D/g,'')}')">📞 Ligar</button>`:''}
@@ -2375,7 +2376,7 @@ window.alternarChegou = async function(id){
   const agora = new Date();
   const hhmm = String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
   await reservasCol.doc(id).update(r.chegou ? {chegou:false,horaChegada:''} : {chegou:true,horaChegada:hhmm});
-  showToast(r.chegou ? '⚪ Marcado como não chegou' : '🟢 Chegou às '+hhmm+'!');
+  showToast(r.chegou ? '⚪ Marcado como não chegou' : '🔵 Chegou às '+hhmm+'!');
   setTimeout(()=>abrirReservaFullscreen(id),350);
 };
 
@@ -2759,7 +2760,8 @@ function renderMesas(){
       } else { statusGeral='pago'; }
     }
     const isJunta = num.includes('+') || (mesas.find(x=>x.numero===num)?.junta?.length>1);
-    const cardClass = `mesa-card-visual ${ocupada?'ocupada':'livre'} ${isJunta?'junta':''}`;
+    const chegou = ocupada && reservasNaMesa.every(r=>r.chegou);
+    const cardClass = `mesa-card-visual ${ocupada?'ocupada':'livre'} ${isJunta?'junta':''} ${chegou?'chegou':''}`;
     const nomesCurtos = reservasNaMesa.map(r=>r.nome.split(' ')[0]).join(', ');
 
     return `
@@ -2776,7 +2778,7 @@ function renderMesas(){
       </div>
       <div class="mesa-info-visual">
         <div class="mesa-nome-vis ${!ocupada?'livre':''}">${ocupada?nomesCurtos:'Livre'}</div>
-        <div class="mesa-horario">${totalPessoas}/${cap} pessoas</div>
+        <div class="mesa-horario">${totalPessoas}/${cap} pessoas${chegou?' · 🔵 chegou':''}</div>
       </div>
     </div>`;
   }).join('');
