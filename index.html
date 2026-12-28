@@ -1682,6 +1682,7 @@ let configData = {
   sistemaPagamento: true,
   bottomNav: false,
   valorPadrao: 0,
+  precos: { casal:570, individual:289, crianca:144, auto:true },
   somenteAlmoco: false,
   alertaMesa: true,
   alertaMesaMinutos: 60,
@@ -1719,6 +1720,11 @@ const MENSAGENS_MOTIVACIONAIS = [
   'A equipe de hoje escreve a história de amanhã. 📖'
 ];
 
+function calcTotalPrecos(adultos,criancas){
+  const pr=configData.precos||{casal:570,individual:289,crianca:144};
+  const a=Math.max(0,adultos||0), cr=Math.max(0,criancas||0);
+  return Math.floor(a/2)*(pr.casal||0) + (a%2)*(pr.individual||0) + cr*(pr.crianca||0);
+}
 function saldo(r){ return Math.max(0,(r.valorTotal||0)-(r.valorPago||0)); }
 function fmt(v)  { return 'R$ '+Number(v||0).toFixed(2).replace('.',','); }
 function escHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -1875,6 +1881,7 @@ async function loadConfig(){
       if(d.sistemaPagamento!==undefined)     configData.sistemaPagamento=d.sistemaPagamento;
       if(d.bottomNav!==undefined)            configData.bottomNav=d.bottomNav;
       if(d.valorPadrao!==undefined)          configData.valorPadrao=d.valorPadrao;
+      if(d.precos)                           configData.precos={...configData.precos,...d.precos};
       if(d.somenteAlmoco!==undefined)        configData.somenteAlmoco=d.somenteAlmoco;
       if(d.alertaMesa!==undefined)           configData.alertaMesa=d.alertaMesa;
       if(d.alertaMesaMinutos!==undefined)    configData.alertaMesaMinutos=d.alertaMesaMinutos;
@@ -1897,6 +1904,7 @@ async function saveConfig(){
       sistemaPagamento:configData.sistemaPagamento,
       bottomNav:configData.bottomNav,
       valorPadrao:configData.valorPadrao,
+      precos:configData.precos,
       somenteAlmoco:configData.somenteAlmoco,
       alertaMesa:configData.alertaMesa,
       alertaMesaMinutos:configData.alertaMesaMinutos,
@@ -2288,7 +2296,7 @@ function renderReservations(){
         <div class="res-main">
           <div class="res-name">${escHtml(r.nome)}</div>
           <div class="res-meta">
-            <span>👥 ${r.pax} ${r.pax===1?'pessoa':'pessoas'}</span>
+            <span>👥 ${r.pax} ${r.pax===1?'pessoa':'pessoas'}${r.criancas?` (${r.criancas} criança${r.criancas>1?'s':''})`:''}</span>
             ${r.hora?`<span class="sep">·</span><span>🕐 ${r.hora}</span>`:''}
             ${configData.sistemaPagamento&&dev>0?`<span class="sep">·</span><span style="color:#e85c4c">falta ${fmt(dev)}</span>`:''}
             ${r.obs?`<span class="sep">·</span><span style="color:rgba(201,168,76,.7)">📝 ${escHtml(r.obs)}</span>`:''}
@@ -2503,7 +2511,7 @@ window.abrirEditarReservaModal = function(id){
       ${c.nome.visivel?`<div class="form-group"><label class="form-label">Nome</label><input class="form-input" id="em-nome" value="${escHtml(r.nome)}"></div>`:''}
       <div class="form-row">
         ${c.telefone.visivel?`<div class="form-group"><label class="form-label">Telefone</label><input class="form-input" id="em-tel" value="${r.tel||''}"></div>`:''}
-        ${c.pax.visivel?`<div class="form-group"><label class="form-label">Pessoas</label><input class="form-input" id="em-pax" type="number" value="${r.pax}" min="1"></div>`:''}
+        ${c.pax.visivel?`<div class="form-group"><label class="form-label">Adultos</label><input class="form-input" id="em-pax" type="number" value="${r.adultos??Math.max(0,r.pax-(r.criancas||0))}" min="0" oninput="calcEditAuto()"></div><div class="form-group"><label class="form-label">Crianças 3–10</label><input class="form-input" id="em-criancas" type="number" value="${r.criancas||0}" min="0" oninput="calcEditAuto()"></div>`:''}
       </div>
       <div class="form-row">
         ${c.horario.visivel?`<div class="form-group"><label class="form-label">Horário</label><input class="form-input" id="em-hora" value="${r.hora||''}"></div>`:''}
@@ -2531,6 +2539,15 @@ window.abrirEditarReservaModal = function(id){
   calcEditSaldo();
 };
 
+window.calcEditAuto = function(){
+  if(configData.precos?.auto){
+    const a=parseInt(document.getElementById('em-pax')?.value)||0;
+    const cr=parseInt(document.getElementById('em-criancas')?.value)||0;
+    const ft=document.getElementById('em-total');
+    if(ft) ft.value=calcTotalPrecos(a,cr);
+  }
+  calcEditSaldo();
+};
 window.calcEditSaldo = function(){
   const t=parseFloat(document.getElementById('em-total')?.value)||0;
   const p=parseFloat(document.getElementById('em-pago')?.value)||0;
@@ -2551,7 +2568,9 @@ window.salvarEdicaoReserva = async function(id, overlay){
   const u = { ...r };
   const nome=document.getElementById('em-nome')?.value.trim(); if(nome) u.nome=nome;
   const tel=document.getElementById('em-tel')?.value.trim(); if(tel!==undefined) u.tel=tel;
-  const pax=parseInt(document.getElementById('em-pax')?.value); if(pax>0) u.pax=pax;
+  const adultos=parseInt(document.getElementById('em-pax')?.value);
+  const criancas=parseInt(document.getElementById('em-criancas')?.value);
+  if(!isNaN(adultos)){ u.adultos=adultos; u.criancas=isNaN(criancas)?0:criancas; u.pax=adultos+u.criancas; }
   const hora=document.getElementById('em-hora')?.value.trim(); if(hora!==undefined) u.hora=hora;
   const mesa=document.getElementById('em-mesa')?.value.trim(); if(mesa!==undefined) u.mesa=mesa;
   const total=parseFloat(document.getElementById('em-total')?.value); if(!isNaN(total)) u.valorTotal=total;
@@ -2671,7 +2690,7 @@ function renderNovaForm(){
   if(c.nome.visivel) html+=`<div class="form-group"><label class="form-label">Nome ${c.nome.obrigatorio?'*':''}</label><input class="form-input" id="f-nome" placeholder="Ex: João e Maria Silva"></div>`;
   html+='<div class="form-row">';
   if(c.telefone.visivel) html+=`<div class="form-group"><label class="form-label">Telefone ${c.telefone.obrigatorio?'*':''}</label><input class="form-input" id="f-tel" type="tel" placeholder="(19) 99999-9999"></div>`;
-  if(c.pax.visivel) html+=`<div class="form-group"><label class="form-label">Pessoas ${c.pax.obrigatorio?'*':''}</label><input class="form-input" id="f-pax" type="number" min="1" max="30" placeholder="2" oninput="calcValorHelper()"></div>`;
+  if(c.pax.visivel) html+=`<div class="form-group"><label class="form-label">Adultos ${c.pax.obrigatorio?'*':''}</label><input class="form-input" id="f-pax" type="number" min="0" max="30" placeholder="2" oninput="calcTotalAuto()"></div><div class="form-group"><label class="form-label">Crianças 3–10</label><input class="form-input" id="f-criancas" type="number" min="0" max="30" placeholder="0" oninput="calcTotalAuto()"></div>`;
   html+='</div><div class="form-row">';
   if(c.horario.visivel) html+=`<div class="form-group"><label class="form-label">Horário ${c.horario.obrigatorio?'*':''}</label><input class="form-input" id="f-hora" placeholder="19h30"></div>`;
   if(c.mesa.visivel) html+=`<div class="form-group"><label class="form-label">Mesa ${c.mesa.obrigatorio?'*':''}</label><input class="form-input" id="f-mesa" placeholder="—"></div>`;
@@ -2686,6 +2705,15 @@ function renderNovaForm(){
   container.innerHTML=html;
 }
 
+window.calcTotalAuto = function(){
+  if(configData.precos?.auto){
+    const a=parseInt(document.getElementById('f-pax')?.value)||0;
+    const cr=parseInt(document.getElementById('f-criancas')?.value)||0;
+    const ft=document.getElementById('f-total');
+    if(ft&&(a||cr)) ft.value=calcTotalPrecos(a,cr);
+  }
+  calcValorHelper();
+};
 window.calcValorHelper = function(){
   const t=parseFloat(document.getElementById('f-total')?.value)||0;
   const p=parseFloat(document.getElementById('f-valor')?.value)||0;
@@ -2705,7 +2733,9 @@ window.addReservation = async function(){
   const sp = configData.sistemaPagamento;
   const nome = document.getElementById('f-nome')?.value.trim()||'';
   const tel  = document.getElementById('f-tel')?.value.trim()||'';
-  const pax  = parseInt(document.getElementById('f-pax')?.value)||2;
+  const adultos = parseInt(document.getElementById('f-pax')?.value)||0;
+  const criancas = parseInt(document.getElementById('f-criancas')?.value)||0;
+  const pax = adultos+criancas;
   const hora = document.getElementById('f-hora')?.value.trim()||'';
   const mesa = document.getElementById('f-mesa')?.value.trim()||'';
 
@@ -2716,7 +2746,7 @@ window.addReservation = async function(){
   const pago =sp?(parseFloat(document.getElementById('f-valor')?.value)||0):0;
   const nova={
     nome:nome||`${pax} ${pax===1?'pessoa':'pessoas'}`,
-    tel,pax,hora,mesa,
+    tel,pax,adultos,criancas,hora,mesa,
     valorPago:pago,valorTotal:total,
     status:sp?newStatus:'pago',
     obs:document.getElementById('f-obs')?.value.trim()||'',
@@ -2724,7 +2754,7 @@ window.addReservation = async function(){
   };
   await reservasCol.add(nova);
   showToast(`🎉 ${nova.nome.split(' ')[0]} adicionado!`);
-  ['f-nome','f-tel','f-pax','f-hora','f-mesa','f-valor','f-obs'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['f-nome','f-tel','f-pax','f-criancas','f-hora','f-mesa','f-valor','f-obs'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   const ft=document.getElementById('f-total'); if(ft) ft.value=(configData.valorPadrao||0);
   if(sp) togglePago('pago');
   setTimeout(()=>handleFlipBtn('reservas',document.getElementById('fbw-reservas')),700);
@@ -3566,6 +3596,22 @@ function renderConfig(){
       </div>
       <div class="config-item">
         <div class="config-item-info">
+          <div class="config-item-label">🧮 Preço automático por pessoa</div>
+          <div class="config-item-desc">Calcula o total da reserva pelos valores abaixo</div>
+        </div>
+        <div class="toggle-switch ${c.precos?.auto?'on':''}" onclick="togglePrecosAuto()"></div>
+      </div>
+      ${[['casal','💑 Valor do casal'],['individual','🧍 Valor individual'],['crianca','🧒 Criança (3 a 10 anos)']].map(([k,label])=>`
+      <div class="config-item">
+        <div class="config-item-info"><div class="config-item-label">${label}</div></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:.8rem;color:rgba(247,241,232,.5);">R$</span>
+          <input class="form-input" type="number" style="width:90px;padding:6px 10px;font-size:.85rem;text-align:right;"
+            value="${c.precos?.[k]??0}" onchange="salvarPreco('${k}',this.value)">
+        </div>
+      </div>`).join('')}
+      <div class="config-item">
+        <div class="config-item-info">
           <div class="config-item-label">🌤️ Restaurante só abre para Almoço</div>
           <div class="config-item-desc">Remove a opção de Jantar do fluxo de turnos</div>
         </div>
@@ -3991,6 +4037,17 @@ window.selecionarNumpad = async function(pax){
   if(navigator.vibrate) navigator.vibrate([20,10,20]);
 };
 
+window.salvarPreco = async function(key,val){
+  const v=parseFloat(val); if(isNaN(v)||v<0) return;
+  configData.precos={...configData.precos,[key]:v};
+  await saveConfig();
+  showToast('💵 Preço atualizado: R$ '+v.toFixed(2).replace('.',','));
+  renderConfig();
+};
+window.togglePrecosAuto = async function(){
+  configData.precos={...configData.precos,auto:!configData.precos?.auto};
+  await saveConfig(); renderConfig();
+};
 window.salvarValorPadrao = async function(val){
   const v = parseFloat(val);
   if(isNaN(v)||v<0) return;
