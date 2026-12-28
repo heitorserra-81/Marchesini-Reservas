@@ -638,18 +638,17 @@ header{text-align:center;padding:36px 20px 24px;}
 }
 .stats-bar{
   position:relative;z-index:2;
-  display:flex;gap:6px;padding:10px 10px;
-  flex-wrap:wrap;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px 10px;
 }
 .stat-card{
-  flex:1;min-width:0;
+  min-width:0;overflow:hidden;
   background:rgba(255,255,255,.04);border:1px solid rgba(201,168,76,.15);
   border-radius:10px;padding:10px 6px;text-align:center;
   cursor:pointer;transition:all .2s,flex .3s ease;
 }
 .stat-card:active{transform:scale(.96);}
-.stat-num{font-family:'Playfair Display',serif;font-size:1.3rem;color:var(--gold2);line-height:1;}
-.stat-label{font-size:.58rem;text-transform:uppercase;letter-spacing:.1em;color:rgba(247,241,232,.45);margin-top:3px;}
+.stat-num{font-family:'Playfair Display',serif;font-size:1.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--gold2);line-height:1;}
+.stat-label{font-size:.55rem;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(247,241,232,.45);margin-top:3px;}
 .stat-card.paid .stat-num{color:#4caf7d;}
 .stat-card.pending .stat-num{color:#e8a84c;}
 .stat-card.debt .stat-num{color:#e85c4c;}
