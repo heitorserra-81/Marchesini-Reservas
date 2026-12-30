@@ -1102,9 +1102,10 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
 #undo-swap{position:fixed;left:16px;right:16px;bottom:24px;z-index:9999;display:none;align-items:center;gap:12px;background:#241408;border:1px solid rgba(201,168,76,.55);color:var(--cream);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:.9rem;}
 #undo-swap button{margin-left:auto;background:var(--gold);color:#1a0f00;border:none;border-radius:10px;padding:10px 16px;font-weight:800;font-size:.95rem;}
 @media print{
-  @page{size:80mm auto;margin:2mm;}
-  body>*{display:none!important;}
-  #print-report{display:block!important;color:#000;background:#fff;font-family:'Courier New',monospace;font-size:9.5px;line-height:1.25;width:56mm;overflow-wrap:break-word;word-break:break-word;}
+  @page{margin:2mm;}
+  body{background:#fff!important;max-width:none!important;}
+  body>*:not(#print-report){display:none!important;}
+  #print-report{display:block!important;position:static!important;color:#000!important;background:#fff!important;font-family:'Courier New',monospace;font-size:10px;line-height:1.3;width:58mm;overflow-wrap:break-word;word-break:break-word;}
   #print-report h1{font-size:12px;text-align:center;margin:0 0 2px;}
   #print-report .sub{text-align:center;margin-bottom:6px;}
   #print-report .linha{border-top:1px dashed #000;padding:3px 0;}
@@ -2699,7 +2700,7 @@ window.imprimirRelatorio=function(){
     `<h1>MARCHESINI</h1><div class="sub">Reservas · ${agora}</div>`+
     linhas+
     `<div class="tot">Reservas: ${ativos.length} · Pessoas: ${pax}<br>Chegaram: ${chegaram}/${ativos.length}<br>Total: ${fmt(total)}<br>Recebido: ${fmt(recebido)}<br>FALTA RECEBER: ${fmt(falta)}</div>`;
-  window.print();
+  setTimeout(()=>window.print(),350);
 };
 window.cycleStatus = async function(id,event){
   if(event) event.stopPropagation();
