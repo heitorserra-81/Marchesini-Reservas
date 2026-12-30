@@ -2470,22 +2470,29 @@ window.finalizarCliente = async function(id){
 
 window.transferirClienteFullscreen = function(reservaId){
   fecharReservaFullscreen();
+  fecharTelaCheiaMesa();
   const r = reservations.find(x=>x.id===reservaId);
-  const mesasDisponiveis = mesas.sort((a,b)=>parseNumMesa(a.numero)-parseNumMesa(b.numero));
+  if(!r) return;
+  const mesasDisponiveis = [...mesas].sort((a,b)=>parseNumMesa(a.numero)-parseNumMesa(b.numero));
   const overlay = document.createElement('div');
   overlay.className='modal-overlay open';
   overlay.onclick=function(e){ if(e.target===overlay) overlay.remove(); };
   overlay.innerHTML=`
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-title">
-        <span>↔️ Transferir ${r?.nome.split(' ')[0]}</span>
+        <span>↔️ Trocar ${escHtml(r.nome.split(' ')[0])} de mesa</span>
         <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <div style="font-size:.8rem;color:rgba(247,241,232,.55);margin-bottom:12px;">Hoje na mesa ${escHtml(r.mesa||'—')} · ${r.pax} pessoas. Toque na mesa nova. Mesa ocupada troca as duas reservas de lugar.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:55vh;overflow-y:auto;padding-bottom:4px;">
         ${mesasDisponiveis.map(m=>{
           const ocup = reservations.filter(x=>x.mesa===m.numero&&!x.finalizado&&x.id!==reservaId);
           const livre = ocup.length===0;
-          return `<button class="qa-btn ${livre?'green':''}" onclick="executarTransferencia('${reservaId}','${m.numero}',this.closest('.modal-overlay'))">Mesa ${m.numero}${!livre?' (ocup.)':''}</button>`;
+          const atual = m.numero===r.mesa;
+          const cap = m.capacidade||4;
+          const aperta = r.pax>cap;
+          const quem = ocup.map(x=>escHtml(x.nome.split(' ')[0])).join(', ');
+          return `<button class="qa-btn ${livre?'green':''}" ${atual?'disabled style="opacity:.45;"':''} onclick="executarTransferencia('${reservaId}','${m.numero}',this.closest('.modal-overlay'))">Mesa ${escHtml(m.numero)}${m.area?' · '+escHtml(m.area):''}<br><small>${cap} lugares${aperta?' ⚠️':''} · ${atual?'mesa atual':livre?'livre':'trocar com '+quem}</small></button>`;
         }).join('')}
       </div>
     </div>`;
@@ -2493,9 +2500,21 @@ window.transferirClienteFullscreen = function(reservaId){
 };
 
 window.executarTransferencia = async function(reservaId,novaMesa,overlay){
-  await reservasCol.doc(reservaId).update({mesa:novaMesa});
-  overlay.remove();
-  showToast(`↔️ Transferido para mesa ${novaMesa}!`);
+  const r = reservations.find(x=>x.id===reservaId);
+  if(!r || r.mesa===novaMesa){ overlay?.remove(); return; }
+  const mesaAntiga = r.mesa;
+  const ocupantes = reservations.filter(x=>x.mesa===novaMesa&&!x.finalizado&&x.id!==reservaId);
+  overlay?.remove();
+  const nome = r.nome.split(' ')[0];
+  const msg = ocupantes.length
+    ? `Trocar ${nome} (mesa ${mesaAntiga}) com ${ocupantes.map(x=>x.nome.split(' ')[0]).join(', ')} (mesa ${novaMesa})? Pagamentos e observações vão junto.`
+    : `Mover ${nome} da mesa ${mesaAntiga} para a mesa ${novaMesa}? Pagamento e observação vão junto.`;
+  openConfirm('Trocar de mesa?',msg,'↔️',async()=>{
+    // Só o campo mesa muda: nome, pessoas, pago, status, obs e chegou ficam como estão.
+    for(const o of ocupantes) await reservasCol.doc(o.id).update({mesa:mesaAntiga});
+    await reservasCol.doc(reservaId).update({mesa:novaMesa});
+    showToast(ocupantes.length?`↔️ Mesas ${mesaAntiga} e ${novaMesa} trocadas!`:`↔️ ${nome} agora está na mesa ${novaMesa}!`);
+  },'Trocar');
 };
 
 // ══ EDITAR RESERVA MODAL ══
@@ -2816,7 +2835,7 @@ function renderMesas(){
       </div>
       <div class="mesa-info-visual">
         <div class="mesa-nome-vis ${!ocupada?'livre':''}">${ocupada?nomesCurtos:'Livre'}</div>
-        <div class="mesa-horario">${totalPessoas}/${cap} pessoas${chegou?' · 🔵 chegou':''}</div>
+        <div class="mesa-horario">${m.area?escHtml(m.area)+' · ':''}${totalPessoas}/${cap} pessoas${chegou?' · 🔵 chegou':''}</div>
       </div>
     </div>`;
   }).join('');
@@ -3007,7 +3026,7 @@ window.abrirMesaFullscreen = function(num){
 
   document.getElementById('mf-title').textContent=`Mesa ${num}`;
   document.getElementById('mf-mesa-num').textContent=num;
-  document.getElementById('mf-mesa-sub').textContent=`${totalPessoas}/${cap} pessoas · ${reservasNaMesa.length} grupo${reservasNaMesa.length!==1?'s':''}`;
+  document.getElementById('mf-mesa-sub').textContent=`${m?.area?m.area+' · ':''}${totalPessoas}/${cap} pessoas · ${reservasNaMesa.length} grupo${reservasNaMesa.length!==1?'s':''}`;
   document.getElementById('mf-mesa-svg').innerHTML=buildMesaSVG(cap,num,reservasNaMesa.length>0);
 
   document.getElementById('fs-clientes').innerHTML = reservasNaMesa.length
@@ -3016,7 +3035,7 @@ window.abrirMesaFullscreen = function(num){
         return `<div class="cliente-item" onclick="abrirClienteDaMesa('${r.id}')">
           <div class="cliente-nome">${escHtml(r.nome)}</div>
           <div style="font-size:.8rem;color:rgba(247,241,232,.5);margin-top:4px;">👥 ${r.pax} pessoas ${r.hora?`· 🕐 ${r.hora}`:''}</div>
-          <div style="margin-top:8px;"><button class="qa-btn ${r.chegou?'':'success'}" onclick="event.stopPropagation();alternarChegouMesa('${r.id}','${num}')">${r.chegou?'🔵 Chegou '+(r.horaChegada||'')+' — desfazer':'🔵 Marcar que chegou'}</button></div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="qa-btn ${r.chegou?'':'success'}" onclick="event.stopPropagation();alternarChegouMesa('${r.id}','${num}')">${r.chegou?'🔵 Chegou '+(r.horaChegada||'')+' — desfazer':'🔵 Marcar que chegou'}</button><button class="qa-btn" onclick="event.stopPropagation();transferirClienteFullscreen('${r.id}')">↔️ Trocar de mesa</button></div>
           ${configData.sistemaPagamento?`<div style="margin-top:6px;">
             <span style="font-size:.7rem;padding:3px 8px;border-radius:20px;background:${r.status==='pago'?'rgba(76,175,125,.2)':'rgba(232,168,76,.2)'};color:${r.status==='pago'?'#4caf7d':'#e8a84c'}">
               ${r.status==='pago'?'✅ Pago':'⏳ '+fmt(dev)+' pendente'}
@@ -3719,6 +3738,13 @@ function renderConfig(){
         </div>
         <span style="color:var(--gold2);">›</span>
       </div>
+      <div class="config-item" onclick="definirAreaCapacidadeSequencia()" style="cursor:pointer;">
+        <div class="config-item-info">
+          <div class="config-item-label">📍 Área e lugares em sequência</div>
+          <div class="config-item-desc">Ex.: mesas 40 a 46, área externa, 2 lugares</div>
+        </div>
+        <span style="color:var(--gold2);">›</span>
+      </div>
       <div class="config-item" onclick="criarMesasEmSequencia()" style="cursor:pointer;">
         <div class="config-item-info">
           <div class="config-item-label">🔢 Criar mesas em sequência</div>
@@ -3801,6 +3827,28 @@ window.selecionarTemaBanner=async function(tema){
   else if(tema==='personalizado') updateBannerUI();
   else aplicarTemaBanner(tema);
   showToast('Tema atualizado!');
+};
+
+window.definirAreaCapacidadeSequencia=function(){
+  if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
+  pedirTexto('Da mesa número:','',iniTxt=>{
+    const ini=parseInt(iniTxt); if(!ini){ showToast('Número inválido.'); return; }
+    pedirTexto(`Até a mesa número (começando da ${ini}):`,'',fimTxt=>{
+      const fim=parseInt(fimTxt); if(!fim||fim<ini){ showToast('Número inválido.'); return; }
+      pedirTexto(`Área das mesas ${ini} a ${fim} (ex.: área externa, varanda, salão):`,'',area=>{
+        if(!area||!area.trim()){ showToast('Informe a área.'); return; }
+        pedirTexto(`Lugares de cada mesa ${ini} a ${fim}:`,'',capTxt=>{
+          const cap=parseInt(capTxt); if(!cap||cap<1){ showToast('Lugares inválidos.'); return; }
+          const alvo=mesas.filter(m=>{const n=parseInt(m.numero);return n>=ini&&n<=fim;});
+          if(!alvo.length){ showToast('Nenhuma mesa nesse intervalo.'); return; }
+          openConfirm('Aplicar área e lugares?',`Mesas ${ini} a ${fim} (${alvo.length} mesas) viram "${area.trim()}", ${cap} lugares cada.`,'📍',async()=>{
+            for(const m of alvo) await mesasCol.doc(m.id).update({area:area.trim(),capacidade:cap});
+            showToast(`📍 ${alvo.length} mesas: ${area.trim()}, ${cap} lugares ✅`);
+          },'Aplicar');
+        });
+      });
+    });
+  });
 };
 
 window.editarCapacidadeMesa=function(){
