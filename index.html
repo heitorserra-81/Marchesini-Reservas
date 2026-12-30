@@ -2696,11 +2696,23 @@ window.imprimirRelatorio=function(){
       `<div>${r.pax}p${r.criancas?' ('+r.criancas+' crianca'+(r.criancas>1?'s':'')+')':''}${r.hora?' '+escHtml(r.hora):''} · ${r.chegou?'CHEGOU '+(r.horaChegada||''):'nao chegou'} · ${dev>0?'FALTA '+fmt(dev):'PAGO'}</div>`+
       (r.obs?`<div>Obs: ${escHtml(r.obs)}</div>`:'')+`</div>`;
   }).join('');
-  document.getElementById('print-report').innerHTML=
-    `<h1>MARCHESINI</h1><div class="sub">Reservas · ${agora}</div>`+
+  const corpo=`<h1>MARCHESINI</h1><div class="sub">Reservas · ${agora}</div>`+
     linhas+
     `<div class="tot">Reservas: ${ativos.length} · Pessoas: ${pax}<br>Chegaram: ${chegaram}/${ativos.length}<br>Total: ${fmt(total)}<br>Recebido: ${fmt(recebido)}<br>FALTA RECEBER: ${fmt(falta)}</div>`;
-  setTimeout(()=>window.print(),350);
+  document.getElementById('print-report').innerHTML=corpo;
+  const w=window.open('','_blank');
+  if(w){
+    w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Reservas Marchesini</title><style>'+
+      '@page{margin:2mm}body{margin:0;background:#fff;color:#000;font-family:"Courier New",monospace;font-size:10px;line-height:1.3;width:58mm;overflow-wrap:break-word;word-break:break-word}'+
+      'h1{font-size:12px;text-align:center;margin:0 0 2px}.sub{text-align:center;margin-bottom:6px}'+
+      '.linha{border-top:1px dashed #000;padding:3px 0}.nome{font-weight:bold;font-size:10.5px}'+
+      '.tot{border-top:2px solid #000;margin-top:6px;padding-top:6px;font-weight:bold}'+
+      '</style></head><body>'+corpo+'</body></html>');
+    w.document.close(); w.focus();
+    setTimeout(()=>{w.print();},400);
+  }else{
+    setTimeout(()=>window.print(),350);
+  }
 };
 window.cycleStatus = async function(id,event){
   if(event) event.stopPropagation();
