@@ -1097,6 +1097,20 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
 #mc-install-btn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:700;display:none;align-items:center;gap:8px;background:linear-gradient(135deg,#16233f,#0e1830);color:#fff;border:1px solid rgba(201,168,76,.55);border-radius:30px;padding:12px 22px;font-family:'Inter',sans-serif;font-size:.9rem;font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.5);cursor:pointer;-webkit-tap-highlight-color:transparent;}
 #mc-ios-sheet{position:fixed;inset:0;z-index:720;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);padding-bottom:env(safe-area-inset-bottom);}
 #mc-ios-sheet .mc-ios-card{width:100%;max-width:440px;background:linear-gradient(160deg,#16233f,#0e0e0e);border:1px solid rgba(201,168,76,.3);border-radius:22px 22px 0 0;padding:24px 22px calc(30px + env(safe-area-inset-bottom));text-align:center;animation:sheet-up .3s cubic-bezier(.22,1,.36,1);}
+
+#print-report{display:none;}
+#undo-swap{position:fixed;left:16px;right:16px;bottom:24px;z-index:9999;display:none;align-items:center;gap:12px;background:#241408;border:1px solid rgba(201,168,76,.55);color:var(--cream);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:.9rem;}
+#undo-swap button{margin-left:auto;background:var(--gold);color:#1a0f00;border:none;border-radius:10px;padding:10px 16px;font-weight:800;font-size:.95rem;}
+@media print{
+  @page{size:80mm auto;margin:3mm;}
+  body>*{display:none!important;}
+  #print-report{display:block!important;color:#000;background:#fff;font-family:'Courier New',monospace;font-size:11px;line-height:1.35;width:72mm;}
+  #print-report h1{font-size:15px;text-align:center;margin:0 0 2px;}
+  #print-report .sub{text-align:center;margin-bottom:6px;}
+  #print-report .linha{border-top:1px dashed #000;padding:4px 0;}
+  #print-report .nome{font-weight:bold;font-size:12px;}
+  #print-report .tot{border-top:2px solid #000;margin-top:6px;padding-top:6px;font-weight:bold;}
+}
 </style>
 </head>
 <body>
@@ -1323,6 +1337,7 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
   <div class="page-header">
     <button class="wood-back-btn" onclick="flipBack()">◀ Voltar</button>
     <div class="page-title">📋 Reservas</div>
+    <div class="page-header-actions"><button class="hdr-btn" onclick="imprimirRelatorio()">🖨️ Imprimir</button></div>
   </div>
   <div class="search-wrap">
     <div class="search-box">
@@ -1629,6 +1644,8 @@ body{max-width:440px;padding-top:env(safe-area-inset-top);overscroll-behavior-y:
   </div>
 </div>
 
+<div id="undo-swap"><span id="undo-swap-txt"></span><button onclick="desfazerTroca()">↩️ Desfazer</button></div>
+<div id="print-report"></div>
 <div class="toast" id="toast"></div>
 <div class="drag-ghost" id="drag-ghost"><div class="inner-card" id="drag-ghost-text"></div></div>
 <div class="mesa-drag-ghost" id="mesa-drag-ghost">Mesa —</div>
@@ -2264,10 +2281,11 @@ function renderStats(){
 
 // ══ RESERVATIONS ══
 function renderReservations(){
-  const query = (document.getElementById('search-input')?.value||'').toLowerCase();
+  const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const query = norm(document.getElementById('search-input')?.value||'');
   let list = reservations.filter(r=>{
     if(r.finalizado) return false;
-    if(query && !r.nome.toLowerCase().includes(query)) return false;
+    if(query && !norm(r.nome).includes(query) && !String(r.mesa||'').includes(query)) return false;
     if(currentFilter==='paid'    && r.status!=='pago')     return false;
     if(currentFilter==='pending' && r.status!=='pendente') return false;
     if(currentFilter==='partial' && r.status!=='parcial')  return false;
@@ -2367,6 +2385,7 @@ window.abrirReservaFullscreen = function(id){
     ${mesaHtml}
     ${statusHtml}
     ${debtHtml}
+    ${sp&&dev>0?`<div class="quick-actions" style="margin-bottom:12px;"><button class="qa-btn success" onclick="pagouTudo('${id}')">💵 Pagou tudo (${fmt(dev)})</button><button class="qa-btn gold" onclick="receberValor('${id}')">💳 Receber valor</button></div>`:''}
     ${formFields}
     <div class="quick-actions" style="margin-bottom:10px;">
       <button class="qa-btn ${r.chegou?'':'success'}" onclick="alternarChegou('${id}')">${r.chegou?'↩️ Não chegou':'🔵 Chegou'}</button>
@@ -2513,6 +2532,8 @@ window.executarTransferencia = async function(reservaId,novaMesa,overlay){
     // Só o campo mesa muda: nome, pessoas, pago, status, obs e chegou ficam como estão.
     for(const o of ocupantes) await reservasCol.doc(o.id).update({mesa:mesaAntiga});
     await reservasCol.doc(reservaId).update({mesa:novaMesa});
+    window._ultimaTroca={reservaId,mesaAntiga,novaMesa,ocupantes:ocupantes.map(o=>o.id)};
+    mostrarDesfazer(ocupantes.length?`Mesas ${mesaAntiga} e ${novaMesa} trocadas`:`${nome} foi para a mesa ${novaMesa}`);
     showToast(ocupantes.length?`↔️ Mesas ${mesaAntiga} e ${novaMesa} trocadas!`:`↔️ ${nome} agora está na mesa ${novaMesa}!`);
   },'Trocar');
 };
@@ -2610,6 +2631,77 @@ window.salvarEdicaoReserva = async function(id, overlay){
   showToast(`✅ ${u.nome?.split(' ')[0]||'Reserva'} atualizado!`);
 };
 
+window.mostrarDesfazer=function(txt){
+  const bar=document.getElementById('undo-swap');
+  document.getElementById('undo-swap-txt').textContent=txt;
+  bar.style.display='flex';
+  clearTimeout(window._undoT);
+  window._undoT=setTimeout(()=>{bar.style.display='none';window._ultimaTroca=null;},20000);
+};
+window.desfazerTroca=async function(){
+  const t=window._ultimaTroca; if(!t) return;
+  document.getElementById('undo-swap').style.display='none';
+  window._ultimaTroca=null;
+  for(const oid of t.ocupantes) await reservasCol.doc(oid).update({mesa:t.novaMesa});
+  await reservasCol.doc(t.reservaId).update({mesa:t.mesaAntiga});
+  showToast('↩️ Troca desfeita!');
+};
+window.pagouTudo=async function(id){
+  const r=reservations.find(x=>x.id===id); if(!r) return;
+  await reservasCol.doc(id).update({valorPago:r.valorTotal||0,status:'pago'});
+  showToast('✅ '+r.nome.split(' ')[0]+' pagou tudo!');
+  setTimeout(()=>abrirReservaFullscreen(id),350);
+};
+window.receberValor=function(id){
+  const r=reservations.find(x=>x.id===id); if(!r) return;
+  const dev=saldo(r);
+  const overlay=document.createElement('div');
+  overlay.className='modal-overlay open';
+  overlay.onclick=function(e){if(e.target===overlay)overlay.remove();};
+  overlay.innerHTML=`<div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-title"><span>💳 Receber de ${escHtml(r.nome.split(' ')[0])}</span>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+    <div style="font-size:.85rem;color:rgba(247,241,232,.6);margin-bottom:12px;">Falta ${fmt(dev)} · já pagou ${fmt(r.valorPago||0)} de ${fmt(r.valorTotal||0)}</div>
+    <input class="form-input" id="receber-valor-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Valor recebido (R$)" style="font-size:20px;padding:16px;">
+    <button class="submit-btn" style="margin-top:14px;" onclick="confirmarRecebimento('${id}',this.closest('.modal-overlay'))">💵 Registrar recebimento</button>
+  </div>`;
+  document.body.appendChild(overlay);
+  setTimeout(()=>document.getElementById('receber-valor-input')?.focus(),100);
+};
+window.confirmarRecebimento=async function(id,overlay){
+  const r=reservations.find(x=>x.id===id); if(!r) return;
+  const v=parseFloat(String(document.getElementById('receber-valor-input')?.value||'').replace(',','.'));
+  if(isNaN(v)||v<=0){showToast('⚠️ Informe o valor recebido');return;}
+  const novoPago=Math.round(((r.valorPago||0)+v)*100)/100;
+  const status=novoPago>=(r.valorTotal||0)?'pago':'parcial';
+  await reservasCol.doc(id).update({valorPago:novoPago,status});
+  overlay?.remove();
+  showToast(status==='pago'?'✅ '+r.nome.split(' ')[0]+' quitou tudo!':'💳 Recebido '+fmt(v)+' · falta '+fmt(Math.max(0,(r.valorTotal||0)-novoPago)));
+  setTimeout(()=>abrirReservaFullscreen(id),350);
+};
+window.imprimirRelatorio=function(){
+  const ativos=reservations.filter(r=>!r.finalizado)
+    .sort((a,b)=>parseNumMesa(a.mesa||'999')-parseNumMesa(b.mesa||'999')||a.nome.localeCompare(b.nome));
+  const pax=ativos.reduce((s,r)=>s+(r.pax||0),0);
+  const total=ativos.reduce((s,r)=>s+(r.valorTotal||0),0);
+  const recebido=ativos.reduce((s,r)=>s+(r.valorPago||0),0);
+  const falta=ativos.reduce((s,r)=>s+saldo(r),0);
+  const chegaram=ativos.filter(r=>r.chegou).length;
+  const agora=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const linhas=ativos.map(r=>{
+    const dev=saldo(r);
+    const area=(mesas.find(m=>m.numero===r.mesa)||{}).area;
+    return `<div class="linha"><div class="nome">MESA ${escHtml(r.mesa||'—')}${area?' · '+escHtml(area):''} — ${escHtml(r.nome)}</div>`+
+      `<div>${r.pax} pessoa${r.pax===1?'':'s'}${r.criancas?' ('+r.criancas+' crianca'+(r.criancas>1?'s':'')+')':''}${r.hora?' · '+escHtml(r.hora):''} · ${r.chegou?'CHEGOU '+(r.horaChegada||''):'nao chegou'}</div>`+
+      `<div>${dev>0?'FALTA '+fmt(dev)+' (pagou '+fmt(r.valorPago||0)+' de '+fmt(r.valorTotal||0)+')':'PAGO '+fmt(r.valorPago||0)}</div>`+
+      (r.obs?`<div>Obs: ${escHtml(r.obs)}</div>`:'')+`</div>`;
+  }).join('');
+  document.getElementById('print-report').innerHTML=
+    `<h1>MARCHESINI DI ROVERBELLA</h1><div class="sub">Relatorio de Reservas<br>${agora}</div>`+
+    linhas+
+    `<div class="tot">Reservas: ${ativos.length} · Pessoas: ${pax}<br>Chegaram: ${chegaram}/${ativos.length}<br>Total: ${fmt(total)}<br>Recebido: ${fmt(recebido)}<br>FALTA RECEBER: ${fmt(falta)}</div>`;
+  window.print();
+};
 window.cycleStatus = async function(id,event){
   if(event) event.stopPropagation();
   const r = reservations.find(x=>x.id===id);
