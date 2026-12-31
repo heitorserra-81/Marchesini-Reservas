@@ -353,6 +353,12 @@ body.has-bottom-nav .page{padding-bottom:120px;}
 /* ══ ALERTA MESA DEMORADA ══ */
 @keyframes pulse-orange{0%,100%{box-shadow:0 0 10px rgba(232,144,76,.3);}50%{box-shadow:0 0 25px rgba(232,144,76,.7),0 0 0 2px rgba(232,144,76,.4);}}
 .mesa-card-visual.chegou{border-color:#4c8dff!important;box-shadow:0 0 0 2px rgba(76,141,255,.6),0 0 18px rgba(76,141,255,.4);}
+/* ⭐ Mesa escolhida pessoalmente — não trocar */
+.mesa-card-visual.escolheu{border-color:#f2c94c!important;box-shadow:0 0 0 2px rgba(242,201,76,.75),0 0 18px rgba(242,201,76,.5);}
+.mesa-card-visual.escolheu.chegou{border-color:#f2c94c!important;box-shadow:0 0 0 2px rgba(242,201,76,.85),0 0 0 5px rgba(76,141,255,.55),0 0 20px rgba(242,201,76,.55);}
+.mesa-estrela-badge{position:absolute;top:4px;left:4px;background:rgba(242,201,76,.95);color:#1a0a0a;font-size:.62rem;font-weight:700;padding:2px 6px;border-radius:6px;z-index:5;letter-spacing:.03em;}
+.mesa-card-visual.escolheu .mesa-alerta-badge{left:38px;}
+.res-card.escolheu{border-color:rgba(242,201,76,.75);box-shadow:0 0 0 1px rgba(242,201,76,.45),0 0 14px rgba(242,201,76,.25);}
 .mesa-card-visual.alerta-tempo{border-color:#e8904c!important;animation:pulse-orange 1.5s ease infinite;}
 .mesa-alerta-badge{position:absolute;top:4px;left:4px;background:rgba(232,144,76,.9);color:#1a0a0a;font-size:.5rem;font-weight:700;padding:2px 5px;border-radius:6px;z-index:4;letter-spacing:.05em;}
 
@@ -2314,18 +2320,19 @@ function renderReservations(){
       : `<div class="mesa-destaque-sem">⬜</div>`;
 
     return `
-    <div class="res-card" id="card-${r.id}"
+    <div class="res-card ${r.escolheuMesa?'escolheu':''}" id="card-${r.id}"
          onpointerdown="startDrag(event,'${r.id}')"
          onclick="if(!dragGhostActive)abrirReservaFullscreen('${r.id}')">
       <div class="res-card-front">
         <div class="res-num">${idx+1}</div>
         <div class="res-main">
-          <div class="res-name">${escHtml(r.nome)}</div>
+          <div class="res-name">${r.escolheuMesa?'⭐ ':''}${escHtml(r.nome)}</div>
           <div class="res-meta">
             <span>👥 ${r.pax} ${r.pax===1?'pessoa':'pessoas'}${r.criancas?` (${r.criancas} criança${r.criancas>1?'s':''})`:''}</span>
             ${r.hora?`<span class="sep">·</span><span>🕐 ${r.hora}</span>`:''}
             ${configData.sistemaPagamento&&dev>0?`<span class="sep">·</span><span style="color:#e85c4c">falta ${fmt(dev)}</span>`:''}
             ${r.obs?`<span class="sep">·</span><span style="color:rgba(201,168,76,.7)">📝 ${escHtml(r.obs)}</span>`:''}
+            ${r.escolheuMesa?`<span class="sep">·</span><span style="color:#f2c94c;font-weight:700">⭐ mesa escolhida — não trocar</span>`:''}
             ${r.chegou?`<span class="sep">·</span><span style="color:#4c8dff;font-weight:700">🔵 chegou${r.horaChegada?' '+r.horaChegada:''}</span>`:`<span class="sep">·</span><span style="opacity:.55">⚪ não chegou</span>`}
           </div>
         </div>
@@ -2352,7 +2359,7 @@ window.abrirReservaFullscreen = function(id){
   const mesaHtml = r.mesa
     ? `<div class="rf-mesa-showcase">
         <div class="rf-mesa-ring"><div class="rf-mesa-num">${r.mesa}</div></div>
-        <div class="rf-mesa-label">Mesa Reservada</div>
+        <div class="rf-mesa-label">Mesa Reservada${r.escolheuMesa?' ⭐ escolhida pessoalmente — não trocar':''}</div>
        </div>`
     : `<div class="rf-sem-mesa">
         <div class="rf-sem-mesa-icon">⬜</div>
@@ -2399,6 +2406,7 @@ window.abrirReservaFullscreen = function(id){
       <button class="qa-btn success" onclick="finalizarCliente('${id}')">✅ Pagou e saiu</button>
       <button class="qa-btn danger" onclick="confirmDeleteReserva('${id}',null)">🗑️ Excluir</button>
     </div>
+    <div style="margin-top:12px;"><button class="qa-btn ${r.escolheuMesa?'gold':''}" onclick="alternarEscolheuMesa('${id}')" style="width:100%;">${r.escolheuMesa?'⭐ Mesa escolhida — não trocar (desmarcar)':'⭐ Escolheu a mesa'}</button></div>
     ${r.mesa?`<div style="margin-top:12px;"><button class="qa-btn" onclick="transferirClienteFullscreen('${id}')" style="width:100%;">↔️ Trocar de mesa</button></div>`:''}
   `;
 
@@ -2412,6 +2420,14 @@ window.alternarChegou = async function(id){
   const hhmm = String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
   await reservasCol.doc(id).update(r.chegou ? {chegou:false,horaChegada:''} : {chegou:true,horaChegada:hhmm});
   showToast(r.chegou ? '⚪ Marcado como não chegou' : '🔵 Chegou às '+hhmm+'!');
+  setTimeout(()=>abrirReservaFullscreen(id),350);
+};
+
+window.alternarEscolheuMesa = async function(id){
+  const r = reservations.find(x=>x.id===id);
+  if(!r) return;
+  await reservasCol.doc(id).update({escolheuMesa:!r.escolheuMesa});
+  showToast(!r.escolheuMesa ? '⭐ Mesa escolhida pessoalmente — não trocar!' : '⭐ Marcação de mesa escolhida removida.');
   setTimeout(()=>abrirReservaFullscreen(id),350);
 };
 
@@ -2529,14 +2545,23 @@ window.executarTransferencia = async function(reservaId,novaMesa,overlay){
   const msg = ocupantes.length
     ? `Trocar ${nome} (mesa ${mesaAntiga}) com ${ocupantes.map(x=>x.nome.split(' ')[0]).join(', ')} (mesa ${novaMesa})? Pagamentos e observações vão junto.`
     : `Mover ${nome} da mesa ${mesaAntiga} para a mesa ${novaMesa}? Pagamento e observação vão junto.`;
-  openConfirm('Trocar de mesa?',msg,'↔️',async()=>{
+  const fazerTroca = async()=>{
     // Só o campo mesa muda: nome, pessoas, pago, status, obs e chegou ficam como estão.
     for(const o of ocupantes) await reservasCol.doc(o.id).update({mesa:mesaAntiga});
     await reservasCol.doc(reservaId).update({mesa:novaMesa});
     window._ultimaTroca={reservaId,mesaAntiga,novaMesa,ocupantes:ocupantes.map(o=>o.id)};
     mostrarDesfazer(ocupantes.length?`Mesas ${mesaAntiga} e ${novaMesa} trocadas`:`${nome} foi para a mesa ${novaMesa}`);
     showToast(ocupantes.length?`↔️ Mesas ${mesaAntiga} e ${novaMesa} trocadas!`:`↔️ ${nome} agora está na mesa ${novaMesa}!`);
-  },'Trocar');
+  };
+  const marcadas = [r,...ocupantes].filter(x=>x.escolheuMesa);
+  if(marcadas.length){
+    const quem = marcadas.map(x=>`${x.nome.split(' ')[0]} (mesa ${x.mesa})`).join(', ');
+    openConfirm('⭐ Mesa escolhida pessoalmente',`Atenção: ${quem} escolheu a mesa pessoalmente — NÃO TROCAR. Só continue se tiver certeza. ${msg}`,'⭐',()=>{
+      setTimeout(()=>openConfirm('Trocar mesmo assim?',msg,'↔️',fazerTroca,'Trocar mesmo assim'),60);
+    },'Continuar');
+  } else {
+    openConfirm('Trocar de mesa?',msg,'↔️',fazerTroca,'Trocar');
+  }
 };
 
 // ══ EDITAR RESERVA MODAL ══
@@ -2796,9 +2821,22 @@ async function finalizarDragReserva(e){
       const ocupantes = reservations.filter(r=>r.mesa===mesaNum&&!r.finalizado&&r.id!==dragReservaId);
       const totalPax  = ocupantes.reduce((s,r)=>s+r.pax,0);
       const r = reservations.find(x=>x.id===dragReservaId);
-      if(m&&r&&(totalPax+r.pax<=(m.capacidade||4))){
-        await reservasCol.doc(dragReservaId).update({mesa:mesaNum});
-        showToast(`${r.nome.split(' ')[0]} → Mesa ${mesaNum} ✨`);
+      if(m&&r&&(totalPax+r.pax<=(m.capacidade||4))&&r.mesa!==mesaNum){
+        const moverDrag = async()=>{
+          await reservasCol.doc(dragReservaId).update({mesa:mesaNum});
+          showToast(`${r.nome.split(' ')[0]} → Mesa ${mesaNum} ✨`);
+        };
+        const marcadasDrag = [r,...ocupantes].filter(x=>x.escolheuMesa);
+        if(marcadasDrag.length){
+          const quemDrag = marcadasDrag.map(x=>`${x.nome.split(' ')[0]} (mesa ${x.mesa})`).join(', ');
+          openConfirm('⭐ Mesa escolhida pessoalmente',`Atenção: ${quemDrag} escolheu a mesa pessoalmente — NÃO TROCAR. Mover ${r.nome.split(' ')[0]} para a mesa ${mesaNum} mesmo assim?`,'⭐',()=>{
+            setTimeout(()=>openConfirm('Trocar mesmo assim?',`Mover ${r.nome.split(' ')[0]} para a mesa ${mesaNum}?`,'↔️',moverDrag,'Trocar mesmo assim'),60);
+          },'Continuar');
+        } else {
+          await moverDrag();
+        }
+      } else if(m&&r&&r.mesa===mesaNum){
+        // soltou na própria mesa: nada a fazer
       } else {
         target.classList.add('drop-zone-invalid');
         setTimeout(()=>target.classList.remove('drop-zone-invalid'),600);
@@ -2922,7 +2960,8 @@ function renderMesas(){
     }
     const isJunta = num.includes('+') || (mesas.find(x=>x.numero===num)?.junta?.length>1);
     const chegou = ocupada && reservasNaMesa.every(r=>r.chegou);
-    const cardClass = `mesa-card-visual ${ocupada?'ocupada':'livre'} ${isJunta?'junta':''} ${chegou?'chegou':''}`;
+    const escolheu = ocupada && reservasNaMesa.some(r=>r.escolheuMesa);
+    const cardClass = `mesa-card-visual ${ocupada?'ocupada':'livre'} ${isJunta?'junta':''} ${chegou?'chegou':''} ${escolheu?'escolheu':''}`;
     const nomesCurtos = reservasNaMesa.map(r=>r.nome.split(' ')[0]).join(', ');
 
     return `
@@ -2932,14 +2971,15 @@ function renderMesas(){
          onclick="abrirMesaFullscreen('${escHtml(num)}')"
          onpointerdown="startMesaDrag(event,'${escHtml(num)}')">
       <span class="mesa-num-hidden mesa-numero-vis">${escHtml(num)}</span>
+      ${escolheu?'<div class="mesa-estrela-badge" title="Mesa escolhida pessoalmente — não trocar">⭐</div>':''}
       <div class="status-dot-mesa ${statusGeral}"></div>
       <div class="mesa-btn-rapido" data-numpad="${escHtml(num)}" ontouchstart="event.stopPropagation()" onclick="event.stopPropagation();abrirNumpadFromEl(this)">+</div>
       <div class="mesa-svg-container">
         ${buildMesaSVG(cap,num,ocupada)}
       </div>
       <div class="mesa-info-visual">
-        <div class="mesa-nome-vis ${!ocupada?'livre':''}">${ocupada?nomesCurtos:'Livre'}</div>
-        <div class="mesa-horario">${m.area?escHtml(m.area)+' · ':''}${totalPessoas}/${cap} pessoas${chegou?' · 🔵 chegou':''}</div>
+        <div class="mesa-nome-vis ${!ocupada?'livre':''}">${escolheu?'⭐ ':''}${ocupada?nomesCurtos:'Livre'}</div>
+        <div class="mesa-horario">${m.area?escHtml(m.area)+' · ':''}${totalPessoas}/${cap} pessoas${chegou?' · 🔵 chegou':''}${escolheu?' · ⭐ não trocar':''}</div>
       </div>
     </div>`;
   }).join('');
@@ -3221,9 +3261,9 @@ window.abrirMesaFullscreen = function(num){
     ? reservasNaMesa.map(r=>{
         const dev=saldo(r);
         return `<div class="cliente-item" onclick="abrirClienteDaMesa('${r.id}')">
-          <div class="cliente-nome">${escHtml(r.nome)}</div>
+          <div class="cliente-nome">${r.escolheuMesa?'⭐ ':''}${escHtml(r.nome)}${r.escolheuMesa?' <span style="color:#f2c94c;font-size:.75rem;font-weight:700;">mesa escolhida — não trocar</span>':''}</div>
           <div style="font-size:.8rem;color:rgba(247,241,232,.5);margin-top:4px;">👥 ${r.pax} pessoas ${r.hora?`· 🕐 ${r.hora}`:''}</div>
-          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="qa-btn ${r.chegou?'':'success'}" onclick="event.stopPropagation();alternarChegouMesa('${r.id}','${num}')">${r.chegou?'🔵 Chegou '+(r.horaChegada||'')+' — desfazer':'🔵 Marcar que chegou'}</button><button class="qa-btn" onclick="event.stopPropagation();transferirClienteFullscreen('${r.id}')">↔️ Trocar de mesa</button></div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="qa-btn ${r.chegou?'':'success'}" onclick="event.stopPropagation();alternarChegouMesa('${r.id}','${num}')">${r.chegou?'🔵 Chegou '+(r.horaChegada||'')+' — desfazer':'🔵 Marcar que chegou'}</button><button class="qa-btn" onclick="event.stopPropagation();transferirClienteFullscreen('${r.id}')">↔️ Trocar de mesa</button><button class="qa-btn ${r.escolheuMesa?'gold':''}" onclick="event.stopPropagation();alternarEscolheuMesaMesa('${r.id}','${num}')">${r.escolheuMesa?'⭐ Mesa escolhida — não trocar (desmarcar)':'⭐ Escolheu a mesa'}</button></div>
           ${configData.sistemaPagamento?`<div style="margin-top:6px;">
             <span style="font-size:.7rem;padding:3px 8px;border-radius:20px;background:${r.status==='pago'?'rgba(76,175,125,.2)':'rgba(232,168,76,.2)'};color:${r.status==='pago'?'#4caf7d':'#e8a84c'}">
               ${r.status==='pago'?'✅ Pago':'⏳ '+fmt(dev)+' pendente'}
@@ -3256,6 +3296,14 @@ window.alternarChegouMesa = async function(id,num){
   const hhmm=String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
   await reservasCol.doc(id).update(r.chegou?{chegou:false,horaChegada:''}:{chegou:true,horaChegada:hhmm});
   showToast(r.chegou?'⚪ Marcado como não chegou':'🔵 Chegou às '+hhmm+'!');
+  setTimeout(()=>abrirMesaFullscreen(num),350);
+};
+
+window.alternarEscolheuMesaMesa = async function(id,num){
+  const r=reservations.find(x=>x.id===id);
+  if(!r) return;
+  await reservasCol.doc(id).update({escolheuMesa:!r.escolheuMesa});
+  showToast(!r.escolheuMesa ? '⭐ Mesa escolhida pessoalmente — não trocar!' : '⭐ Marcação de mesa escolhida removida.');
   setTimeout(()=>abrirMesaFullscreen(num),350);
 };
 
@@ -3339,7 +3387,7 @@ function renderAfFila(lista){
     <div class="res-card" style="margin-bottom:8px;cursor:pointer;" onclick="atribuirReservaMesa('${r.id}','${atribuirMesaAtual}')">
       <div class="res-card-front" style="padding:12px;">
         <div class="res-main">
-          <div class="res-name">${escHtml(r.nome)}</div>
+          <div class="res-name">${r.escolheuMesa?'⭐ ':''}${escHtml(r.nome)}</div>
           <div class="res-meta"><span>👥 ${r.pax} · ${r.hora?`🕐 ${r.hora}`:'sem horário'}</span></div>
         </div>
         <span style="font-size:1.2rem;">›</span>
