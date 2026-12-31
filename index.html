@@ -3001,6 +3001,87 @@ function buildMesaSVG(cap,num,ocupada){
   }
 }
 
+// ══ EDITAR MESA (cadeiras de cada mesa, inclusive agrupada) ══
+// Mesa agrupada é um documento só (ex.: "29+30"); guardamos as cadeiras
+// de cada mesa individual em `capacidades` (ex.: {"29":4,"30":2}) para
+// poder editar uma só sem separar, excluir ou recriar nada.
+function numerosDaMesa(m){
+  if(!m) return [];
+  if(Array.isArray(m.junta)&&m.junta.length) return m.junta.map(String);
+  return String(m.numero).split('+');
+}
+function capacidadesIndividuais(m){
+  const nums=numerosDaMesa(m);
+  const caps={};
+  if(m.capacidades&&typeof m.capacidades==='object'){
+    for(const n of nums){ const c=parseInt(m.capacidades[n]); if(c>=1) caps[n]=c; }
+  }
+  if(nums.length===1){
+    if(!caps[nums[0]]) caps[nums[0]]=m.capacidade||4;
+    return caps;
+  }
+  // Agrupamentos antigos (sem `capacidades`): aproveitar capOrigN1/N2.
+  if(!caps[nums[0]]&&m.capOrigN1) caps[nums[0]]=m.capOrigN1;
+  if(nums[1]&&!caps[nums[1]]&&m.capOrigN2) caps[nums[1]]=m.capOrigN2;
+  const faltam=nums.filter(n=>!caps[n]);
+  if(faltam.length){
+    const conhecidas=Object.values(caps).reduce((a,b)=>a+b,0);
+    const resto=Math.max(faltam.length,(m.capacidade||4*nums.length)-conhecidas);
+    const cada=Math.max(1,Math.floor(resto/faltam.length));
+    faltam.forEach((n,i)=>{ caps[n]= i===faltam.length-1 ? Math.max(1,resto-cada*(faltam.length-1)) : cada; });
+  }
+  return caps;
+}
+function acharMesaParaEditar(numero){
+  const alvo=String(numero).trim();
+  return mesas.find(x=>x.numero===alvo)
+      || mesas.find(x=>numerosDaMesa(x).includes(alvo));
+}
+window.editarMesa=function(num,individual){
+  if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
+  const m=acharMesaParaEditar(individual||num);
+  if(!m){ showToast('Mesa não encontrada.'); return; }
+  const nums=numerosDaMesa(m);
+  const caps=capacidadesIndividuais(m);
+  const pedirCadeiras=(mesaIndividual)=>{
+    pedirTexto(`Mesa ${mesaIndividual} — cadeiras atuais: ${caps[mesaIndividual]}. Quantas cadeiras?`,String(caps[mesaIndividual]),async capTxt=>{
+      const novaCap=parseInt(capTxt);
+      if(!novaCap||novaCap<1){ showToast('Capacidade inválida.'); return; }
+      try{
+        if(nums.length===1){
+          await mesasCol.doc(m.id).update({capacidade:novaCap});
+          showToast(`Mesa ${mesaIndividual}: ${novaCap} cadeiras ✅`);
+        }else{
+          const novasCaps={...caps,[mesaIndividual]:novaCap};
+          const total=Object.values(novasCaps).reduce((a,b)=>a+b,0);
+          const dados={capacidade:total,capacidades:novasCaps};
+          // Compatibilidade com agrupamentos antigos
+          if(mesaIndividual===nums[0]) dados.capOrigN1=novaCap;
+          if(mesaIndividual===nums[1]) dados.capOrigN2=novaCap;
+          await mesasCol.doc(m.id).update(dados);
+          showToast(`Mesa ${mesaIndividual}: ${novaCap} cadeiras ✅ (${m.numero}: ${total} lugares)`);
+        }
+        if(document.getElementById('mesa-fullscreen')?.classList.contains('open')){
+          setTimeout(()=>abrirMesaFullscreen(m.numero),350);
+        }
+      }catch(e){
+        console.error('Erro ao editar mesa:',e);
+        showToast('⚠️ Erro ao editar a mesa. Tente novamente.');
+      }
+    });
+  };
+  if(nums.length>1&&!individual){
+    const opcoes=nums.map(n=>`${n} (${caps[n]} cadeiras)`).join(', ');
+    pedirTexto(`Mesas agrupadas ${m.numero}. Editar qual mesa? ${opcoes}`,'',escolha=>{
+      const mesaIndividual=String(escolha||'').trim();
+      if(!nums.includes(mesaIndividual)){ showToast('Escolha uma das mesas agrupadas: '+nums.join(', ')); return; }
+      pedirCadeiras(mesaIndividual);
+    });
+  }else{
+    pedirCadeiras(individual&&nums.includes(String(individual))?String(individual):nums[0]);
+  }
+};
+
 // ══ DRAG MESAS (juntar) — corrigido ══
 async function confirmarJuntarMesas(n1,n2){
   if(n1===n2) return;
@@ -3020,6 +3101,7 @@ async function confirmarJuntarMesas(n1,n2){
       const nums2 = m2.junta ? m2.junta : [n2];
       const todosNums = [...nums1, ...nums2];
       const capOrig = m1.capOrigN1 || m1.capacidade || 4;
+      const capacidades = {...capacidadesIndividuais(m1), ...capacidadesIndividuais(m2)};
 
       // 1. Mover todas as reservas para o novo número
       const rs = reservations.filter(r=>(r.mesa===n1||r.mesa===n2)&&!r.finalizado);
@@ -3032,6 +3114,7 @@ async function confirmarJuntarMesas(n1,n2){
         numero:novaNum,
         capacidade:novaCap,
         junta:juntaArray,
+        capacidades:capacidades,
         capOrigN1:m1.capOrigN1||m1.capacidade||4,
         capOrigN2:m2.capOrigN2||m2.capacidade||4,
         ordemOrig:m1.ordemOrig||m1.ordem||parseNumMesa(n1)
@@ -3070,9 +3153,9 @@ async function separarMesa(num){
   const n1 = todosNums[0];
   const outrosNums = todosNums.slice(1);
 
-  // Capacidade individual — dividir igualmente
-  const capIndiv = Math.floor((m.capacidade||8) / todosNums.length);
-  const capN1 = m.capOrigN1 || capIndiv;
+  // Capacidade individual guardada de cada mesa (não dividir igualmente)
+  const caps = capacidadesIndividuais(m);
+  const capN1 = caps[n1] || m.capOrigN1 || 4;
   const ordemN1 = m.ordemOrig || parseNumMesa(n1);
 
   // Mover todas as reservas para mesa 1
@@ -3082,7 +3165,7 @@ async function separarMesa(num){
   // Restaurar mesa 1
   await mesasCol.doc(m.id).update({
     numero:n1, capacidade:capN1,
-    junta:null, capOrigN1:null, capOrigN2:null,
+    junta:null, capOrigN1:null, capOrigN2:null, capacidades:null,
     ordemOrig:null, ordem:ordemN1
   });
 
@@ -3092,8 +3175,9 @@ async function separarMesa(num){
     if(mesas.some(x=>x.numero===n)) continue;
     await salvarMesa({
       numero:n,
-      capacidade:capIndiv,
+      capacidade:caps[n]||4,
       formato:m.formato||'quad',
+      ...(m.area?{area:m.area}:{}),
       ordem:parseNumMesa(n)
     });
   }
@@ -3158,6 +3242,7 @@ window.abrirMesaFullscreen = function(num){
     <div class="acao-btn" onclick="abrirAtribuirFullscreen('${num}')"><span class="acao-icon">➕</span>Completo</div>
     <div class="acao-btn success" onclick="finalizarMesa('${num}')"><span class="acao-icon">✅</span>Finalizar</div>
     <div class="acao-btn" onclick="liberarMesa('${num}')"><span class="acao-icon">↩️</span>Liberar</div>
+    <div class="acao-btn" onclick="editarMesa('${num}')"><span class="acao-icon">✏️</span>Editar mesa</div>
     ${isJunta?`<div class="acao-btn-separar" onclick="confirmarSepararMesa('${num}')"><span class="acao-icon">✂️</span>Separar Mesas</div>`:''}
   `;
 
@@ -3372,7 +3457,7 @@ window.confirmarSetupMesas=async function(){
   await criarMesasSequencia(ini,fim,cap);
 };
 async function criarMesasSequencia(ini,fim,cap){
-  const existentes=new Set(mesas.map(m=>m.numero));
+  const existentes=new Set(mesas.flatMap(m=>numerosDaMesa(m)));
   const novas=[];
   for(let i=ini;i<=fim;i++){ if(!existentes.has(i.toString())) novas.push(i); }
   showToast('🪑 Criando mesas...');
@@ -3392,7 +3477,7 @@ window.restaurarMesasPadrao=function(){
     for(let i=1;i<=30;i++) padrao.push(i);
     for(let i=40;i<=46;i++) padrao.push(i);
     for(let i=100;i<=105;i++) padrao.push(i);
-    const existentes=new Set(mesas.map(m=>m.numero));
+    const existentes=new Set(mesas.flatMap(m=>numerosDaMesa(m)));
     const faltando=padrao.filter(n=>!existentes.has(n.toString()));
     await Promise.all(faltando.map(n=>salvarMesa({numero:n.toString(),capacidade:4,formato:'quad',ordem:n})));
     configData.mesasConfiguradas=true;
@@ -3943,7 +4028,7 @@ window.definirAreaCapacidadeSequencia=function(){
         if(!area||!area.trim()){ showToast('Informe a área.'); return; }
         pedirTexto(`Lugares de cada mesa ${ini} a ${fim}:`,'',capTxt=>{
           const cap=parseInt(capTxt); if(!cap||cap<1){ showToast('Lugares inválidos.'); return; }
-          const alvo=mesas.filter(m=>{const n=parseInt(m.numero);return n>=ini&&n<=fim;});
+          const alvo=mesas.filter(m=>{if(String(m.numero).includes('+'))return false;const n=parseInt(m.numero);return n>=ini&&n<=fim;});
           if(!alvo.length){ showToast('Nenhuma mesa nesse intervalo.'); return; }
           openConfirm('Aplicar área e lugares?',`Mesas ${ini} a ${fim} (${alvo.length} mesas) viram "${area.trim()}", ${cap} lugares cada.`,'📍',async()=>{
             for(const m of alvo) await mesasCol.doc(m.id).update({area:area.trim(),capacidade:cap});
@@ -3958,15 +4043,13 @@ window.definirAreaCapacidadeSequencia=function(){
 window.editarCapacidadeMesa=function(){
   if(!configData.editMode){ showToast('🔒 Ative o modo edição'); return; }
   pedirTexto('Número da mesa para editar:','',numero=>{
-    if(!numero) return;
-    const m=mesas.find(x=>x.numero===numero.trim());
+    if(!numero||!numero.trim()) return;
+    const alvo=numero.trim();
+    const m=acharMesaParaEditar(alvo);
     if(!m){ showToast('Mesa não encontrada.'); return; }
-    pedirTexto(`Mesa ${numero} — Capacidade atual: ${m.capacidade||4}. Nova capacidade:`,'',capTxt=>{
-      const novaCap=parseInt(capTxt);
-      if(!novaCap||novaCap<1){ showToast('Capacidade inválida.'); return; }
-      mesasCol.doc(m.id).update({capacidade:novaCap});
-      showToast(`Mesa ${numero}: ${novaCap} cadeiras ✅`);
-    });
+    // Se digitou só uma mesa do agrupamento (ex.: 30 em 29+30), edita ela;
+    // se digitou o agrupamento inteiro, pergunta qual mesa editar.
+    editarMesa(m.numero, numerosDaMesa(m).includes(alvo)?alvo:null);
   });
 };
 
